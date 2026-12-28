@@ -8,16 +8,19 @@ import { FieldLabel, PanelBody, PanelFooter, PanelHeader } from "@/components/or
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { Objective, ObjectiveHorizon } from "@/lib/api/schemas";
+import type { Objective, ObjectiveArea, ObjectiveHorizon, ObjectiveMetric } from "@/lib/api/schemas";
 import { addMonthsISO, todayISO } from "@/lib/dates";
+import { formatBRL, maskBRLInput, parseBRLToCents } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { HORIZONS, OBJECTIVE_COLORS, OBJECTIVE_ICONS, horizonForDeadline } from "./catalog";
+import { AREAS, HORIZONS, METRICS, OBJECTIVE_COLORS, OBJECTIVE_ICONS, areaOf, horizonForDeadline } from "./catalog";
+import { SavingsPlanBox } from "./entries";
 import { useSaveObjective } from "./hooks";
+import { savingsPlan, startOf } from "./stats";
 
 const textareaClass =
   "min-h-[76px] w-full resize-none rounded-2xl bg-sf2 px-4 py-3 text-[15px] leading-[1.45] text-ink outline-none placeholder:text-mut focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--g)_45%,transparent)]";
 
-/** Criar/editar meta: título, horizonte + prazo, resultado esperado, motivo, ícone/cor e etapas iniciais. */
+/** Criar/editar meta: título, tipo, medida + alvo, início/prazo, horizonte, resultado esperado, motivo, ícone/cor e checklist inicial. */
 export function ObjectiveDialog({
   open,
   onOpenChange,
@@ -28,6 +31,14 @@ export function ObjectiveDialog({
   objective?: Objective;
 }) {
   const [title, setTitle] = useState(objective?.title ?? "");
+  const [area, setArea] = useState<ObjectiveArea | null>(objective?.area ?? null);
+  const [metric, setMetric] = useState<ObjectiveMetric>(objective?.metric ?? "checklist");
+  const [target, setTarget] = useState(
+    objective?.target ? (objective.metric === "money" ? formatBRL(objective.target).replace("R$ ", "") : String(objective.target)) : "",
+  );
+  const [unit, setUnit] = useState(objective?.unit ?? "");
+  const [startDate, setStartDate] = useState(objective ? startOf(objective) : todayISO());
+  const [iconTouched, setIconTouched] = useState(!!objective);
   const [horizon, setHorizon] = useState<ObjectiveHorizon>(objective?.horizon ?? "medium");
   const [deadline, setDeadline] = useState(objective?.deadline ?? "");
   const [expectedResult, setExpectedResult] = useState(objective?.expectedResult ?? "");
@@ -38,6 +49,26 @@ export function ObjectiveDialog({
   const save = useSaveObjective(() => onOpenChange(false));
   const label = objective ? "Editar meta" : "Nova meta";
 
+  const targetValue = metric === "money" ? parseBRLToCents(target) : Number(target || 0);
+  const hasEntries = !!objective?.entries.length;
+  const datesOk = !deadline || startDate <= deadline;
+  const valid = !!title.trim() && !!startDate && datesOk && (metric === "checklist" || targetValue > 0);
+  const plan =
+    metric === "money" && targetValue > 0 && startDate
+      ? savingsPlan({ target: targetValue, current: objective?.metric === "money" ? objective.current : 0, start: startDate, deadline: deadline || null }, todayISO())
+      : null;
+
+  const pickArea = (a: ObjectiveArea) => {
+    setArea(a);
+    if (!iconTouched) setIcon(areaOf(a).icon);
+    // Finanças quase sempre é dinheiro: já sugere, sem prender.
+    if (!objective && a === "finance" && metric === "checklist") setMetric("money");
+  };
+  const pickMetric = (m: ObjectiveMetric) => {
+    setMetric(m);
+    setTarget("");
+  };
+
   const pickDeadline = (d: string) => {
     setDeadline(d);
     if (d) setHorizon(horizonForDeadline(d));
@@ -45,11 +76,16 @@ export function ObjectiveDialog({
 
   const submit = () => {
     const t = title.trim();
-    if (!t) return;
+    if (!valid) return;
     save.mutate({
       id: objective?.id,
       input: {
         title: t,
+        area: area ?? "personal",
+        metric,
+        target: metric === "checklist" ? null : targetValue,
+        unit: metric === "count" ? unit.trim() || null : null,
+        startDate,
         horizon,
         deadline: deadline || null,
         expectedResult: expectedResult.trim() || null,
@@ -81,6 +117,74 @@ export function ObjectiveDialog({
           className="text-base font-medium"
         />
         <div>
+          <FieldLabel>Tipo</FieldLabel>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo da meta">
+            {AREAS.map((a) => (
+              <ChoiceChip key={a.value} variant="ink" selected={area === a.value} onClick={() => pickArea(a.value)}>
+                <Icon name={a.icon} />
+                {a.label}
+              </ChoiceChip>
+            ))}
+          </div>
+        </div>
+        <div>
+          <FieldLabel>Como medir</FieldLabel>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="group" aria-label="Como medir">
+            {METRICS.map((m) => (
+              <button
+                key={m.value}
+                type="button"
+                aria-pressed={metric === m.value}
+                disabled={hasEntries && metric !== m.value}
+                onClick={() => pickMetric(m.value)}
+                className={cn(
+                  "flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-[13px] leading-none font-medium transition-colors disabled:opacity-40",
+                  metric === m.value ? "bg-ink text-bg" : "bg-sf2 text-ink hover:bg-bd",
+                )}
+              >
+                <Icon name={m.icon} size={18} />
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 text-[13px] leading-[1.4] text-mut">
+            {hasEntries ? "Para mudar a medida, apague antes os registros desta meta." : METRICS.find((m) => m.value === metric)?.hint}
+          </div>
+          {metric !== "checklist" ? (
+            <div className="mt-2.5 flex gap-2">
+              <Input
+                size="hero"
+                tone="raised"
+                inputMode="numeric"
+                containerClassName="flex-1"
+                icon={metric === "money" ? <span className="text-mut">R$</span> : undefined}
+                trailing={metric === "days" ? <span className="text-sm text-mut">dias</span> : undefined}
+                value={target}
+                onChange={(e) => setTarget(metric === "money" ? maskBRLInput(e.target.value) : e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 7))}
+                placeholder={metric === "money" ? "50.000,00" : metric === "days" ? "80" : "3"}
+                aria-label="Alvo da meta"
+                className="font-semibold"
+              />
+              {metric === "count" ? (
+                <Input
+                  size="hero"
+                  tone="raised"
+                  containerClassName="flex-1"
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                  placeholder="livros, km…"
+                  aria-label="Unidade"
+                  maxLength={20}
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <div>
+          <FieldLabel>Início</FieldLabel>
+          <Input type="date" tone="raised" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Início da meta" className="text-[15px] font-medium" />
+        </div>
+        <div>
           <FieldLabel>Prazo</FieldLabel>
           <div className="mb-2 flex flex-wrap gap-1.5">
             {[
@@ -106,11 +210,19 @@ export function ObjectiveDialog({
             type="date"
             tone="raised"
             value={deadline}
-            min={todayISO()}
+            min={startDate || todayISO()}
             onChange={(e) => pickDeadline(e.target.value)}
             aria-label="Prazo da meta"
             className="text-[15px] font-medium"
           />
+          {!datesOk ? <div className="mt-2 text-[13px] leading-[1.4] text-rd">O prazo precisa ser depois do início.</div> : null}
+          {plan ? (
+            <div className="mt-2.5">
+              <SavingsPlanBox plan={plan} />
+            </div>
+          ) : metric === "money" && !deadline ? (
+            <div className="mt-2 text-[13px] leading-[1.4] text-mut">Escolha um prazo para ver quanto guardar por dia.</div>
+          ) : null}
         </div>
         <div>
           <FieldLabel>Horizonte</FieldLabel>
@@ -156,12 +268,12 @@ export function ObjectiveDialog({
         </div>
         {!objective ? (
           <div>
-            <FieldLabel>Etapas (uma por linha, opcional)</FieldLabel>
+            <FieldLabel>Checklist (um item por linha, opcional)</FieldLabel>
             <textarea
               value={steps}
               onChange={(e) => setSteps(e.target.value)}
               placeholder={"Terminar o livro A2\nFazer 20 aulas de conversação\nPassar no simulado B1"}
-              aria-label="Etapas iniciais"
+              aria-label="Checklist inicial"
               className={cn(textareaClass, "min-h-[96px]")}
             />
           </div>
@@ -175,7 +287,10 @@ export function ObjectiveDialog({
                 type="button"
                 aria-label={i}
                 aria-pressed={icon === i}
-                onClick={() => setIcon(i)}
+                onClick={() => {
+                  setIcon(i);
+                  setIconTouched(true);
+                }}
                 className={cn(
                   "flex aspect-square items-center justify-center rounded-full transition-colors",
                   icon === i ? "text-white" : "bg-sf2 text-mut hover:text-ink",
@@ -205,7 +320,7 @@ export function ObjectiveDialog({
         </div>
       </PanelBody>
       <PanelFooter>
-        <Button size="lg" block disabled={!title.trim() || save.isPending} onClick={submit}>
+        <Button size="lg" block disabled={!valid || save.isPending} onClick={submit}>
           {objective ? "Salvar" : "Criar meta"}
         </Button>
       </PanelFooter>

@@ -246,6 +246,43 @@ export const OBJECTIVES = [
     tasks: [],
     habits: [],
   },
+  {
+    id: "obj-2",
+    title: "Juntar 50k",
+    why: null,
+    expectedResult: null,
+    horizon: "long",
+    area: "finance",
+    metric: "money",
+    target: 5000000,
+    unit: null,
+    current: 0,
+    entries: [] as { id: string; day: string; amount: number }[],
+    startDate: todaySP,
+    deadline: `${Number(todaySP.slice(0, 4)) + 1}-12-31`,
+    icon: "savings",
+    color: "#FF6A1F",
+    completed: false,
+    completedAt: null,
+    createdAt: `${todaySP}T12:00:00.000Z`,
+    progress: 0,
+    milestones: [],
+    tasks: [],
+    habits: [],
+  },
+];
+
+export const FEEDBACK = [
+  {
+    id: "fb-1",
+    kind: "bug",
+    title: "Calendário corta no iPhone",
+    description: "Só na horizontal",
+    status: "todo",
+    authorName: "Bia",
+    mine: false,
+    createdAt: "2026-12-20T12:00:00.000Z",
+  },
 ];
 
 export const CHALLENGES = [

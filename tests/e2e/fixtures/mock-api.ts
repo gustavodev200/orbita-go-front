@@ -21,6 +21,7 @@ import {
   UPCOMING_RECURRINGS,
   HABITS,
   CHALLENGES,
+  FEEDBACK,
   EVOLUTION,
   OBJECTIVES,
   TIMELINE_YEARS,
@@ -56,6 +57,7 @@ export async function mockApi(page: Page, apiUrl: string): Promise<RecordedCall[
   const habits = HABITS.map((h) => ({ ...h, checks: [...h.checks] }));
   const objectives: Record<string, unknown>[] = OBJECTIVES.map((o) => structuredClone(o));
   const challenges: Record<string, unknown>[] = CHALLENGES.map((c) => structuredClone(c));
+  const feedback: Record<string, unknown>[] = FEEDBACK.map((f) => ({ ...f }));
   const lifeEvents: Record<string, unknown>[] = [];
 
   await page.route(`${apiUrl}/**`, async (route) => {
@@ -287,6 +289,31 @@ export async function mockApi(page: Page, apiUrl: string): Promise<RecordedCall[
       Object.assign(o, rest);
       if (completed !== undefined) Object.assign(o, { completed, completedAt: completed ? new Date().toISOString() : null });
       return json(route, o);
+    }
+
+    const objEntry = pathname.match(/^\/objectives\/([^/]+)\/entries(?:\/([^/]+))?$/);
+    if (objEntry) {
+      const o = objectives.find((x) => x.id === objEntry[1]) as { current: number; entries: { id: string; day: string; amount: number }[] };
+      if (method === "POST") o.entries.unshift({ id: `ent-${o.entries.length + 1}`, amount: 1, ...(body as { day: string }) });
+      if (method === "DELETE") o.entries = o.entries.filter((e) => e.id !== objEntry[2]);
+      o.current = o.entries.reduce((s, e) => s + e.amount, 0);
+      return json(route, o);
+    }
+
+    // Melhorias e bugs
+    if (pathname === "/feedback" && method === "GET") return json(route, feedback);
+    if (pathname === "/feedback" && method === "POST") {
+      const f = { id: `fb-${feedback.length + 1}`, status: "todo", authorName: "Ana", mine: true, createdAt: new Date().toISOString(), ...(body as object) };
+      feedback.unshift(f);
+      return json(route, f);
+    }
+    if (pathname.startsWith("/feedback/")) {
+      const i = feedback.findIndex((f) => f.id === pathname.split("/")[2]);
+      if (method === "PATCH") return json(route, Object.assign(feedback[i], body));
+      if (method === "DELETE") {
+        feedback.splice(i, 1);
+        return json(route, { ok: true });
+      }
     }
 
     // Desafios

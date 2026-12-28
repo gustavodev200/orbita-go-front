@@ -313,6 +313,24 @@ export type MonthTotals = z.infer<typeof monthTotalsSchema>;
 export const objectiveHorizonSchema = z.enum(["short", "medium", "long"]);
 export type ObjectiveHorizon = z.infer<typeof objectiveHorizonSchema>;
 
+/** Tipo da meta (área da vida). */
+export const objectiveAreaSchema = z.enum(["finance", "health", "learning", "career", "relationships", "personal"]);
+export type ObjectiveArea = z.infer<typeof objectiveAreaSchema>;
+
+/** Como a meta é medida: checklist ou alvo numérico com registros. */
+export const objectiveMetricSchema = z.enum(["checklist", "money", "days", "count"]);
+export type ObjectiveMetric = z.infer<typeof objectiveMetricSchema>;
+
+export const objectiveEntrySchema = z.object({
+  id: z.string(),
+  day: z.string(),
+  /** Centavos (money), unidades (count) ou 1 (days). */
+  amount: z.number(),
+  minutes: z.number().nullable().default(null),
+  note: z.string().nullable().default(null),
+});
+export type ObjectiveEntry = z.infer<typeof objectiveEntrySchema>;
+
 /** Meta geral (Goals & OKRs). Diferente de `Goal`, que é meta de economia. */
 export const objectiveSchema = z.object({
   id: z.string(),
@@ -320,6 +338,15 @@ export const objectiveSchema = z.object({
   why: z.string().nullable().default(null),
   expectedResult: z.string().nullable().default(null),
   horizon: objectiveHorizonSchema,
+  area: objectiveAreaSchema.catch("personal"),
+  metric: objectiveMetricSchema.default("checklist"),
+  /** Centavos (money), dias (days) ou unidades (count); nulo em checklist. */
+  target: z.number().nullable().default(null),
+  unit: z.string().nullable().default(null),
+  /** Total registrado, na unidade de `target`. */
+  current: z.number().default(0),
+  startDate: z.string().nullable().default(null),
+  entries: z.array(objectiveEntrySchema).default([]),
   /** "YYYY-MM-DD", opcional. */
   deadline: z.string().nullable().default(null),
   icon: z.string(),
@@ -329,13 +356,41 @@ export const objectiveSchema = z.object({
   createdAt: z.string(),
   /** 0–100: etapas + tarefas vinculadas feitas. */
   progress: z.number(),
-  milestones: z.array(z.object({ id: z.string(), title: z.string(), done: z.boolean() })).default([]),
+  milestones: z
+    .array(z.object({ id: z.string(), title: z.string(), done: z.boolean(), doneAt: z.string().nullable().default(null) }))
+    .default([]),
   tasks: z
-    .array(z.object({ id: z.string(), title: z.string(), done: z.boolean(), dueDate: z.string().nullable().default(null) }))
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        done: z.boolean(),
+        doneAt: z.string().nullable().default(null),
+        dueDate: z.string().nullable().default(null),
+      }),
+    )
     .default([]),
   habits: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string(), color: z.string() })).default([]),
 });
 export type Objective = z.infer<typeof objectiveSchema>;
+
+export const feedbackKindSchema = z.enum(["bug", "improvement"]);
+export type FeedbackKind = z.infer<typeof feedbackKindSchema>;
+export const feedbackStatusSchema = z.enum(["todo", "in_progress", "done"]);
+export type FeedbackStatus = z.infer<typeof feedbackStatusSchema>;
+
+/** Bug ou melhoria reportado — lista única, visível para todos. */
+export const feedbackSchema = z.object({
+  id: z.string(),
+  kind: feedbackKindSchema,
+  title: z.string(),
+  description: z.string().nullable().default(null),
+  status: feedbackStatusSchema,
+  authorName: z.string().nullable().default(null),
+  mine: z.boolean(),
+  createdAt: z.string(),
+});
+export type Feedback = z.infer<typeof feedbackSchema>;
 
 export const challengeStatusSchema = z.enum(["upcoming", "active", "completed", "ended", "abandoned"]);
 export type ChallengeStatus = z.infer<typeof challengeStatusSchema>;

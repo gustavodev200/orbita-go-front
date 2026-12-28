@@ -20,6 +20,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/foco", label: "Foco", icon: "timer", title: "Foco" },
   { href: "/vocabulario", label: "Inglês", icon: "translate", title: "Vocabulário" },
   { href: "/linha-do-tempo", label: "Linha do tempo", icon: "timeline", title: "Linha do tempo", short: "Trajetória" },
+  { href: "/melhorias", label: "Melhorias e bugs", icon: "bug_report", title: "Melhorias e bugs", short: "Melhorias" },
   { href: "/perfil", label: "Perfil", icon: "person", title: "Perfil" },
 ];
 

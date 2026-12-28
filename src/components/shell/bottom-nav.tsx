@@ -35,7 +35,7 @@ function NavButton({ item, active }: { item: NavItem; active: boolean }) {
 
 /**
  * Barra flutuante em pílula escura (mobile): Início · Agenda · + · Tarefas · Finanças · Mais.
- * "Mais" abre Metas, Hábitos, Desafios, Foco, Inglês, Linha do tempo e Perfil; quando a tela atual é
+ * "Mais" abre Metas, Hábitos, Desafios, Foco, Inglês, Linha do tempo, Melhorias e bugs e Perfil; quando a tela atual é
  * uma delas, o botão assume o ícone dela.
  */
 export function BottomNav() {

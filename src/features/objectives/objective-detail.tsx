@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Objective } from "@/lib/api/schemas";
-import { formatDM } from "@/lib/dates";
+import { formatDM, todayISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { createTask } from "@/features/tasks/api";
 import { useTasks, useToggleTask } from "@/features/tasks/hooks";
@@ -22,8 +22,10 @@ import { habitRate } from "@/features/habits/consistency";
 import { useApiMutation } from "@/features/rewards/use-api-mutation";
 import { taskKeys } from "@/features/tasks/api";
 import { linkTask, objectiveKeys } from "./api";
-import { deadlineLabel, horizonLabel, objectiveProgress } from "./catalog";
-import { useCompleteObjective, useDeleteObjective, useLinkActions, useMilestoneActions } from "./hooks";
+import { areaOf, deadlineLabel, formatAmount, horizonLabel, objectiveProgress } from "./catalog";
+import { EntryList, SavingsPlanBox, planOf, savedAverage } from "./entries";
+import { useCompleteObjective, useDeleteObjective, useLinkActions } from "./hooks";
+import { ObjectiveChecklist } from "./objective-checklist";
 
 const PICK = "__pick";
 
@@ -50,25 +52,25 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
   );
 }
 
-/** Detalhe da meta: progresso, etapas, tarefas e hábitos vinculados; concluir/editar/excluir. */
+/** Detalhe da meta: progresso, registros, checklist, tarefas e hábitos vinculados; concluir/editar/excluir. */
 export function ObjectiveDetail({
   objective: o,
   onOpenChange,
   onEdit,
+  onRegister,
 }: {
   objective: Objective;
   onOpenChange: (open: boolean) => void;
   onEdit: () => void;
+  onRegister: () => void;
 }) {
   const qc = useQueryClient();
   const tasks = useTasks();
   const habits = useHabits();
   const toggleTask = useToggleTask();
-  const milestones = useMilestoneActions();
   const links = useLinkActions();
   const complete = useCompleteObjective();
   const del = useDeleteObjective();
-  const [step, setStep] = useState("");
   const [newTask, setNewTask] = useState("");
   const [confirming, setConfirming] = useState(false);
 
@@ -92,11 +94,10 @@ export function ObjectiveDetail({
   const progress = objectiveProgress(o);
   const all100 = progress === 100 && !o.completed;
 
-  const addStep = () => {
-    const t = step.trim();
-    if (!t) return;
-    milestones.add.mutate({ id: o.id, title: t }, { onSuccess: () => setStep("") });
-  };
+  const today = todayISO();
+  const numeric = o.metric !== "checklist";
+  const plan = planOf(o, today);
+  const average = savedAverage(o, today);
 
   return (
     <>
@@ -110,7 +111,7 @@ export function ObjectiveDetail({
             <div className="min-w-0 flex-1">
               <div className="text-lg leading-[1.25] font-semibold">{o.title}</div>
               <div className="mt-1.5 text-[13px] leading-[1.4] text-mut">
-                {horizonLabel(o.horizon)}
+                {areaOf(o.area).label} · {horizonLabel(o.horizon)}
                 {o.deadline ? ` · ${deadlineLabel(o.deadline)}` : ""}
               </div>
             </div>
@@ -135,7 +136,7 @@ export function ObjectiveDetail({
 
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between">
-              <span className="text-[13px] text-mut">{o.completed ? "Meta concluída" : "Conclusão"}</span>
+              <span className="text-[13px] text-mut">{o.completed ? "Meta concluída" : numeric ? `${formatAmount(o, o.current)} de ${formatAmount(o, o.target ?? 0)}` : "Conclusão"}</span>
               <span className="num text-xl leading-none font-semibold">{progress}%</span>
             </div>
             <Progress value={progress} color={o.color} size="md" aria-label={`${progress}% concluído`} />
@@ -144,42 +145,27 @@ export function ObjectiveDetail({
             ) : null}
           </div>
 
+          {numeric ? (
+            <>
+              {plan ? <SavingsPlanBox plan={plan} /> : null}
+              <SectionTitle icon="history" count={o.entries.length ? String(o.entries.length) : undefined}>
+                Registros
+              </SectionTitle>
+              {average ? <div className="text-[13px] leading-[1.4] text-mut">{average}</div> : null}
+              <EntryList objective={o} />
+              {!o.completed ? (
+                <Button variant="secondary" onClick={onRegister}>
+                  <Icon name="add" size={20} />
+                  Registrar
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+
           <SectionTitle icon="checklist" count={o.milestones.length ? `${doneSteps}/${o.milestones.length}` : undefined}>
-            Etapas
+            Checklist
           </SectionTitle>
-          <div className="flex flex-col gap-1">
-            {o.milestones.map((m) => (
-              <div key={m.id} className="flex items-center gap-3 rounded-2xl py-1 pl-1">
-                <CheckCircle
-                  checked={m.done}
-                  onCheckedChange={(done) => milestones.toggle.mutate({ id: o.id, milestoneId: m.id, done })}
-                  label={m.title}
-                />
-                <span className={cn("min-w-0 flex-1 text-[15px] leading-[1.3]", m.done && "text-mut line-through")}>{m.title}</span>
-                <RemoveButton label={`Remover etapa ${m.title}`} onClick={() => milestones.remove.mutate({ id: o.id, milestoneId: m.id })} />
-              </div>
-            ))}
-            <form
-              className="mt-1 flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                addStep();
-              }}
-            >
-              <Input
-                tone="raised"
-                containerClassName="flex-1"
-                value={step}
-                onChange={(e) => setStep(e.target.value)}
-                placeholder="Nova etapa"
-                aria-label="Nova etapa"
-                maxLength={120}
-              />
-              <Button type="submit" variant="secondary" disabled={!step.trim() || milestones.add.isPending} aria-label="Adicionar etapa">
-                <Icon name="add" size={20} />
-              </Button>
-            </form>
-          </div>
+          <ObjectiveChecklist objective={o} />
 
           <SectionTitle icon="task_alt" count={o.tasks.length ? `${doneTasks}/${o.tasks.length}` : undefined}>
             Tarefas vinculadas
@@ -197,7 +183,7 @@ export function ObjectiveDetail({
                       if (!full) return;
                       toggleTask(full);
                       qc.setQueryData<Objective[]>(objectiveKeys.all, (old) =>
-                        old?.map((x) => (x.id === o.id ? { ...x, tasks: x.tasks.map((y) => (y.id === t.id ? { ...y, done: !done } : y)) } : x)),
+                        old?.map((x) => (x.id === o.id ? { ...x, tasks: x.tasks.map((y) => (y.id === t.id ? { ...y, done: !done, doneAt: done ? null : today } : y)) } : x)),
                       );
                     }}
                     label={t.title}
@@ -314,7 +300,7 @@ export function ObjectiveDetail({
         open={confirming}
         onOpenChange={setConfirming}
         title="Excluir meta?"
-        text="As etapas somem junto. Tarefas e hábitos vinculados continuam existindo, só perdem o vínculo."
+        text="A checklist e os registros somem junto. Tarefas e hábitos vinculados continuam existindo, só perdem o vínculo."
         confirmLabel="Excluir"
         busy={del.isPending}
         onConfirm={() =>

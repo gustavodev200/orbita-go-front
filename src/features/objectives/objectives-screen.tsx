@@ -5,68 +5,38 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { ChoiceChip } from "@/components/orbita/choice-chip";
 import { Icon } from "@/components/orbita/icon";
+import { SectionHeader } from "@/components/orbita/section-header";
 import { EmptyState, QueryState } from "@/components/orbita/states";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import type { Objective, ObjectiveHorizon } from "@/lib/api/schemas";
-import { HORIZONS, deadlineLabel, horizonLabel, objectiveProgress } from "./catalog";
+import type { Objective, ObjectiveArea } from "@/lib/api/schemas";
+import { todayISO } from "@/lib/dates";
+import { AREAS } from "./catalog";
+import { AreaProgress } from "./dashboard/area-progress";
+import { ConsistencyMap } from "./dashboard/consistency-map";
+import { ObjectiveCard } from "./dashboard/objective-card";
+import { PaceChart } from "./dashboard/pace-chart";
+import { WeekReview } from "./dashboard/week-review";
+import { YearHero } from "./dashboard/year-hero";
+import { EntryDialog, HistoryDialog } from "./entries";
 import { useObjectives } from "./hooks";
 import { ObjectiveDetail } from "./objective-detail";
 import { ObjectiveDialog } from "./objective-dialog";
+import { defaultYear, inYear, startOf } from "./stats";
 
-type Filter = "all" | ObjectiveHorizon | "done";
+type Filter = "all" | ObjectiveArea | "done";
+type Panel = { kind: "detail" | "entry" | "history"; id: string } | null;
 
-function plural(n: number, one: string, many: string) {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-function ObjectiveCard({ o, onOpen }: { o: Objective; onOpen: () => void }) {
-  const progress = objectiveProgress(o);
-  const parts = [
-    o.milestones.length ? `${o.milestones.filter((m) => m.done).length}/${o.milestones.length} etapas` : null,
-    o.tasks.length ? plural(o.tasks.length, "tarefa", "tarefas") : null,
-    o.habits.length ? plural(o.habits.length, "hábito", "hábitos") : null,
-  ].filter(Boolean);
-  return (
-    <Card className="flex cursor-pointer flex-col gap-4 transition-transform hover:-translate-y-0.5" onClick={onOpen}>
-      <div className="flex items-start gap-3">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-full text-white" style={{ background: o.color }}>
-          <Icon name={o.completed ? "check" : o.icon} size={22} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <button type="button" onClick={onOpen} className="block w-full truncate text-left text-[15px] leading-[1.25] font-semibold">
-            {o.title}
-          </button>
-          <div className="mt-1.5 text-xs leading-[1.35] text-mut">
-            {o.completed ? "Alcançada" : horizonLabel(o.horizon)}
-            {!o.completed && o.deadline ? ` · ${deadlineLabel(o.deadline)}` : ""}
-          </div>
-        </div>
-        <span className="num text-lg leading-none font-semibold">{progress}%</span>
-      </div>
-      {o.expectedResult ? (
-        <div className="flex items-start gap-2 rounded-2xl bg-sf2 px-3 py-2.5 text-[13px] leading-[1.4]">
-          <Icon name="target" size={18} className="mt-px shrink-0 text-mut" />
-          <span>{o.expectedResult}</span>
-        </div>
-      ) : null}
-      <div className="flex flex-col gap-2">
-        <Progress value={progress} color={o.color} size="sm" aria-label={`${progress}% concluído`} />
-        <div className="text-xs leading-none text-mut">{parts.length ? parts.join(" · ") : "Divida em etapas para acompanhar o progresso"}</div>
-      </div>
-    </Card>
-  );
-}
-
-/** Metas (Goals & OKRs): horizonte, prazo, resultado esperado, etapas e vínculos com tarefas/hábitos. */
+/** Metas: painel do ano, ritmo ideal, cards por tipo, revisão da semana e constância. */
 export function ObjectivesScreen() {
   const objectives = useObjectives();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const today = todayISO();
   const [filter, setFilter] = useState<Filter>("all");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [pickedYear, setPickedYear] = useState<number | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
   const [form, setForm] = useState<{ open: boolean; editing?: Objective }>({ open: false });
 
   // "+ Meta" no menu rápido chega com ?nova=1 (abre o formulário; fechar limpa a URL).
@@ -78,16 +48,16 @@ export function ObjectivesScreen() {
   };
 
   const list = objectives.data ?? [];
-  const active = list.filter((o) => !o.completed);
-  const shown =
-    filter === "all" ? active : filter === "done" ? list.filter((o) => o.completed) : active.filter((o) => o.horizon === filter);
-  const opened = list.find((o) => o.id === openId);
+  const year = pickedYear ?? defaultYear(list, today);
+  const goals = list.filter((o) => inYear(o, year, today));
+  const thisYear = Number(today.slice(0, 4));
+  const years = list.flatMap((o) => [startOf(o), o.deadline ?? today]).map((d) => Number(d.slice(0, 4)));
 
-  const filters: { value: Filter; label: string; count: number }[] = [
-    { value: "all", label: "Em andamento", count: active.length },
-    ...HORIZONS.map((h) => ({ value: h.value as Filter, label: h.label, count: active.filter((o) => o.horizon === h.value).length })),
-    { value: "done", label: "Alcançadas", count: list.length - active.length },
-  ];
+  // O filtro escolhido pode sumir (última meta do tipo foi excluída ou mudou de tipo).
+  const areas = AREAS.filter((a) => list.some((o) => o.area === a.value));
+  const activeFilter: Filter = filter === "all" || filter === "done" || areas.some((a) => a.value === filter) ? filter : "all";
+  const shown = list.filter((o) => (activeFilter === "all" ? true : activeFilter === "done" ? o.completed : o.area === activeFilter));
+  const opened = panel ? list.find((o) => o.id === panel.id) : undefined;
 
   return (
     <div className="flex flex-col gap-5">
@@ -107,54 +77,80 @@ export function ObjectivesScreen() {
           <EmptyState
             icon="flag"
             title="Nenhuma meta ainda"
-            text="Ex.: alcançar inglês B1 em 6 meses. Defina o prazo, o resultado esperado e divida em etapas."
+            text="Ex.: juntar R$ 5.000 até dezembro ou estudar inglês por 80 dias. Defina o prazo e acompanhe o ritmo."
             ctaLabel="Criar meta"
             onCta={() => setForm({ open: true })}
           />
         }
       >
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
-          {filters.map((f) => (
-            <ChoiceChip key={f.value} variant="ink" selected={filter === f.value} onClick={() => setFilter(f.value)} className="shrink-0">
-              {f.label}
-              <span className="num opacity-60">{f.count}</span>
-            </ChoiceChip>
-          ))}
+        <YearHero
+          goals={goals}
+          year={year}
+          today={today}
+          min={Math.min(thisYear, ...years)}
+          max={Math.max(thisYear + 1, ...years)}
+          onYearChange={setPickedYear}
+        />
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <PaceChart goals={goals} year={year} today={today} />
+          <AreaProgress goals={goals} year={year} today={today} />
         </div>
-        {shown.length ? (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {shown.map((o) => (
-              <ObjectiveCard key={o.id} o={o} onOpen={() => setOpenId(o.id)} />
+
+        <div className="flex flex-col gap-3">
+          <SectionHeader title="Metas" />
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+            <ChoiceChip variant="ink" size="xs" selected={activeFilter === "all"} onClick={() => setFilter("all")}>
+              Todas
+            </ChoiceChip>
+            {areas.map((a) => (
+              <ChoiceChip key={a.value} variant="ink" size="xs" selected={activeFilter === a.value} onClick={() => setFilter(a.value)}>
+                <span aria-hidden className="size-2 rounded-full" style={{ background: a.color }} />
+                {a.label}
+              </ChoiceChip>
             ))}
+            <ChoiceChip variant="ink" size="xs" selected={activeFilter === "done"} onClick={() => setFilter("done")}>
+              Alcançadas
+            </ChoiceChip>
           </div>
-        ) : (
-          <Card>
-            <EmptyState
-              compact
-              icon={filter === "done" ? "emoji_events" : "flag"}
-              title={filter === "done" ? "Nenhuma meta alcançada ainda" : "Nada por aqui"}
-              text={filter === "done" ? "Quando concluir uma meta, ela aparece aqui e na sua linha do tempo." : "Nenhuma meta em andamento com esse horizonte."}
-            />
-          </Card>
-        )}
+          {shown.length ? (
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {shown.map((o) => (
+                <ObjectiveCard
+                  key={o.id}
+                  objective={o}
+                  today={today}
+                  onOpen={() => setPanel({ kind: "detail", id: o.id })}
+                  onRegister={() => setPanel({ kind: "entry", id: o.id })}
+                  onHistory={() => setPanel({ kind: "history", id: o.id })}
+                />
+              ))}
+            </div>
+          ) : (
+            <Card>
+              <EmptyState compact icon="emoji_events" title="Nenhuma meta alcançada ainda" text="Quando concluir uma meta, ela aparece aqui e na sua linha do tempo." />
+            </Card>
+          )}
+        </div>
+
+        <WeekReview objectives={list} today={today} />
+        <ConsistencyMap objectives={list} year={year} today={today} />
       </QueryState>
-      {opened ? (
+
+      {opened && panel?.kind === "detail" ? (
         <ObjectiveDetail
           objective={opened}
-          onOpenChange={(o) => !o && setOpenId(null)}
+          onOpenChange={(o) => !o && setPanel(null)}
+          onRegister={() => setPanel({ kind: "entry", id: opened.id })}
           onEdit={() => {
             setForm({ open: true, editing: opened });
-            setOpenId(null);
+            setPanel(null);
           }}
         />
       ) : null}
+      {opened && panel?.kind === "entry" ? <EntryDialog objective={opened} onClose={() => setPanel(null)} /> : null}
+      {opened && panel?.kind === "history" ? <HistoryDialog objective={opened} onClose={() => setPanel(null)} /> : null}
       {formOpen ? (
-        <ObjectiveDialog
-          key={form.editing?.id ?? "new"}
-          open
-          onOpenChange={(o) => !o && closeForm()}
-          objective={form.editing}
-        />
+        <ObjectiveDialog key={form.editing?.id ?? "new"} open onOpenChange={(o) => !o && closeForm()} objective={form.editing} />
       ) : null}
     </div>
   );

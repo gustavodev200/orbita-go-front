@@ -12,7 +12,7 @@ test.describe("Barra mobile", () => {
 
     await nav.getByRole("button", { name: "Mais" }).click();
     const menu = page.getByRole("menu");
-    for (const label of ["Metas", "Hábitos", "Desafios", "Foco", "Linha do tempo", "Perfil"]) {
+    for (const label of ["Metas", "Hábitos", "Desafios", "Foco", "Linha do tempo", "Melhorias e bugs", "Perfil"]) {
       await expect(menu.getByRole("menuitem", { name: label })).toBeVisible();
     }
 
@@ -24,7 +24,7 @@ test.describe("Barra mobile", () => {
   for (const width of [360, 390]) {
     test(`pílula cabe na tela em ${width}px`, async ({ authedPage: page }) => {
       await page.setViewportSize({ width, height: 800 });
-      for (const path of ["/", "/financas", "/habitos", "/linha-do-tempo"]) {
+      for (const path of ["/", "/financas", "/habitos", "/linha-do-tempo", "/melhorias"]) {
         await page.goto(path);
         const pill = page.getByRole("navigation", { name: "Navegação principal" }).locator("> div");
         const box = await pill.boundingBox();

@@ -7,8 +7,10 @@ import { useApiMutation } from "@/features/rewards/use-api-mutation";
 import { habitKeys } from "@/features/habits/api";
 import { taskKeys } from "@/features/tasks/api";
 import {
+  addEntry,
   addMilestone,
   createObjective,
+  deleteEntry,
   deleteMilestone,
   deleteObjective,
   getObjectives,
@@ -17,6 +19,7 @@ import {
   objectiveKeys,
   updateMilestone,
   updateObjective,
+  type EntryInput,
   type ObjectiveInput,
 } from "./api";
 
@@ -74,6 +77,27 @@ export function useMilestoneActions() {
     onSuccess: replace,
   });
   return { add, toggle, remove };
+}
+
+export function useAddEntry(onDone?: () => void) {
+  const replace = useReplaceObjective();
+  return useApiMutation({
+    mutationFn: ({ id, input }: { id: string; input: EntryInput }) => addEntry(id, input),
+    message: () => "Progresso registrado",
+    onSuccess: (o) => {
+      replace(o);
+      onDone?.();
+    },
+  });
+}
+
+export function useDeleteEntry() {
+  const replace = useReplaceObjective();
+  return useApiMutation({
+    mutationFn: ({ id, entryId }: { id: string; entryId: string }) => deleteEntry(id, entryId),
+    message: () => "Registro excluído",
+    onSuccess: replace,
+  });
 }
 
 export function useLinkActions() {
