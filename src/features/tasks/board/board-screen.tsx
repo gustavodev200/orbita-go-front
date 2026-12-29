@@ -14,7 +14,6 @@ import { PRIORITY_COLOR, PRIORITY_LABEL } from "@/lib/colors";
 import { todayISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useIsDesktop } from "@/hooks/use-media-query";
-import { useMusicStore } from "@/features/focus/music-store";
 import { useObjectives } from "@/features/objectives/hooks";
 import { useAppStore } from "@/stores/app-store";
 import { useCreateTask, useMoveTask, useTasks, useToggleTask } from "../hooks";
@@ -481,18 +480,15 @@ function DesktopBoard({ columns, today, objectives, actions, filtering, onDrop }
 
 /* ───────────────────────── tela ───────────────────────── */
 
-/** Botão flutuante (mobile): cria na coluna aberta; sobe quando o mini-player de música está aberto. */
+/** Botão flutuante (mobile): cria na coluna aberta. */
 function Fab({ column }: { column: BoardColumn }) {
   const openQuickAdd = useAppStore((s) => s.openQuickAdd);
-  const playerHeight = useMusicStore((s) => (s.track && s.playing ? (s.minimized ? 56 : 56 + 135) : 0));
-  const bottom = 84 + (playerHeight ? playerHeight + 12 : 0);
   return (
     <Button
       size="fab"
       aria-label={`Nova tarefa em ${column.label}`}
       onClick={() => openQuickAdd({ kind: "task", status: column.status, date: column.status === "backlog" ? null : undefined })}
-      className="fixed right-4 z-20 shadow-[0_10px_28px_rgba(226,85,12,.35)] lg:hidden"
-      style={{ bottom: `calc(${bottom}px + env(safe-area-inset-bottom))` }}
+      className="fixed right-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-20 shadow-[0_10px_28px_rgba(226,85,12,.35)] lg:hidden"
     >
       <Icon name="add" />
     </Button>

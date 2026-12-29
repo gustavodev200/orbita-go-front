@@ -21,7 +21,8 @@ test.describe("Foco", () => {
     await expect(page.getByRole("timer")).toBeVisible();
   });
 
-  test("música: estação pronta abre o mini-player que continua em outra tela", async ({ authedPage: page }) => {
+  test("música: estação pronta abre o mini-player que continua em outra tela", async ({ authedPage: page, isMobile }) => {
+    test.skip(isMobile, "música só no desktop");
     await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html></html>" }));
     await page.goto("/foco");
     await page.getByRole("button", { name: /Lofi beats para estudar/ }).click();
@@ -34,7 +35,8 @@ test.describe("Foco", () => {
     await expect(player.locator("iframe")).toHaveAttribute("src", /jfKfPfyJRdk/);
   });
 
-  test("música: link inválido mostra erro, link válido toca", async ({ authedPage: page }) => {
+  test("música: link inválido mostra erro, link válido toca", async ({ authedPage: page, isMobile }) => {
+    test.skip(isMobile, "música só no desktop");
     await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html></html>" }));
     await page.goto("/foco");
     await page.getByLabel("Link do YouTube").fill("https://vimeo.com/123");
@@ -43,5 +45,26 @@ test.describe("Foco", () => {
     await page.getByLabel("Link do YouTube").fill("https://youtu.be/4xDzrJKXOOY");
     await page.getByRole("button", { name: "Tocar link" }).click();
     await expect(page.getByRole("complementary", { name: "Música tocando" }).locator("iframe")).toHaveAttribute("src", /4xDzrJKXOOY/);
+  });
+
+  test("celular não tem música nem player", async ({ authedPage: page, isMobile }) => {
+    test.skip(!isMobile, "só no celular");
+    await page.goto("/foco");
+    await expect(page.getByRole("timer")).toBeVisible();
+    await expect(page.getByText("Som para relaxar")).toHaveCount(0);
+    await expect(page.locator("iframe, audio, video")).toHaveCount(0);
+  });
+
+  test("encolher a janela para o layout de celular para a música de vez", async ({ authedPage: page, isMobile }) => {
+    test.skip(isMobile, "começa no desktop");
+    await page.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html></html>" }));
+    await page.goto("/foco");
+    await page.getByRole("button", { name: /Lofi beats para estudar/ }).click();
+    await expect(page.locator("iframe")).toHaveCount(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByText("Som para relaxar")).toBeVisible();
+    await expect(page.locator("iframe")).toHaveCount(0);
   });
 });

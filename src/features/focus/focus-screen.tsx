@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTasks } from "@/features/tasks/hooks";
+import { useIsDesktop } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { BREAK_MINUTES, sessionsToday, useFocusStore, type FocusMinutes } from "./focus-store";
 import { MusicCard } from "./music-card";
@@ -39,9 +40,10 @@ function Ring({ pct, children }: { pct: number; children: React.ReactNode }) {
   );
 }
 
-/** Foco: pomodoro com presets, tarefa opcional, pausa automática, contagem do dia e música. */
+/** Foco: pomodoro com presets, tarefa opcional, pausa automática, contagem do dia e música (só no desktop). */
 export function FocusScreen() {
   const f = useFocus();
+  const desktop = useIsDesktop();
   const tasks = useTasks();
   const pending = (tasks.data ?? []).filter((t) => !t.done);
   const task = (tasks.data ?? []).find((t) => t.id === f.taskId);
@@ -138,7 +140,7 @@ export function FocusScreen() {
             </div>
           </div>
         </Card>
-        <MusicCard />
+        {desktop ? <MusicCard /> : null}
       </div>
     </div>
   );

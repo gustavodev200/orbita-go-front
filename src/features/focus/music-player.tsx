@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { Icon } from "@/components/orbita/icon";
+import { useIsDesktop } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "./music-store";
 import { embedUrl, watchUrl } from "./youtube";
@@ -10,20 +11,27 @@ import { embedUrl, watchUrl } from "./youtube";
 /**
  * Mini-player fixo, montado uma vez no shell: a música continua ao trocar de
  * tela. Recolher só esconde o vídeo (o iframe segue montado e tocando).
+ * Só no desktop: no celular o app não emite som.
  */
 export function MusicPlayer() {
   const { track, playing, minimized, stop, setMinimized } = useMusicStore();
+  const desktop = useIsDesktop();
 
   useEffect(() => {
     void useMusicStore.persist.rehydrate();
   }, []);
 
-  if (!track || !playing) return null;
+  // Janela encolheu para o layout de celular: para de vez (não volta sozinho ao alargar).
+  useEffect(() => {
+    if (!desktop && playing) stop();
+  }, [desktop, playing, stop]);
+
+  if (!desktop || !track || !playing) return null;
 
   return (
     <aside
       aria-label="Música tocando"
-      className="fixed right-3 bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 w-[min(240px,calc(100vw-24px))] lg:w-[300px] overflow-hidden rounded-3xl bg-sf shadow-[0_16px_40px_rgba(0,0,0,.18)] lg:right-6 lg:bottom-6"
+      className="fixed right-6 bottom-6 z-30 w-[300px] overflow-hidden rounded-3xl bg-sf shadow-[0_16px_40px_rgba(0,0,0,.18)]"
     >
       <div className="flex items-center gap-2.5 px-3 py-2.5">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gs text-g">
