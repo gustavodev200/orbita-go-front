@@ -46,6 +46,10 @@ describe("nextFireDate", () => {
   it("mensal: mês seguinte quando o dia já passou", () => {
     expect(nextFireDate(draft({ repeat: "monthly", dayOfMonth: 5 }), TODAY)).toBe("2026-10-05");
   });
+  it("mensal: dia 31 em mês curto cai no último dia", () => {
+    expect(nextFireDate(draft({ repeat: "monthly", dayOfMonth: 31 }), "2027-02-10")).toBe("2027-02-28");
+    expect(nextFireDate(draft({ repeat: "monthly", dayOfMonth: 5 }), "2026-12-10")).toBe("2027-01-05");
+  });
   it("semanal: próxima ocorrência do dia da semana", () => {
     // hoje é quarta (3); pedir domingo (0) -> 4 dias à frente
     expect(nextFireDate(draft({ repeat: "weekly", weekday: 0 }), TODAY)).toBe("2026-10-04");

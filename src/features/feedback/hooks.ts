@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useApiMutation } from "@/features/rewards/use-api-mutation";
+import { notificationKeys } from "@/features/notifications/api";
 import type { Feedback, FeedbackStatus } from "@/lib/api/schemas";
 import { createFeedback, deleteFeedback, feedbackKeys, getFeedback, updateFeedback, type FeedbackInput } from "./api";
 
@@ -23,7 +24,11 @@ export function useFeedbackStatus() {
   const qc = useQueryClient();
   return useApiMutation({
     mutationFn: ({ id, status }: { id: string; status: FeedbackStatus }) => updateFeedback(id, status),
-    onSuccess: (f) => qc.setQueryData<Feedback[]>(feedbackKeys.all, (old) => old?.map((x) => (x.id === f.id ? f : x))),
+    onSuccess: (f) => {
+      qc.setQueryData<Feedback[]>(feedbackKeys.all, (old) => old?.map((x) => (x.id === f.id ? f : x)));
+      // O aviso de "Feita" vai para quem reportou.
+      if (f.mine) void qc.invalidateQueries({ queryKey: notificationKeys.all });
+    },
     onError: () => qc.invalidateQueries({ queryKey: feedbackKeys.all }),
   });
 }

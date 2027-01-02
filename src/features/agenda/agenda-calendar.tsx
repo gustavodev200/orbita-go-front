@@ -42,12 +42,15 @@ export default function AgendaCalendar({
   items,
   selected,
   onSelectDay,
+  onOpenItem,
   onSelectSlot,
   onRangeChange,
 }: {
   items: AgendaItem[];
   selected: string;
   onSelectDay: (iso: string) => void;
+  /** Toque num item fora da visão Mês: abre para editar. */
+  onOpenItem: (item: AgendaItem) => void;
   /** Toque num horário vazio das visões por hora. */
   onSelectSlot: (iso: string, time: string) => void;
   onRangeChange: (start: string, end: string) => void;
@@ -125,7 +128,11 @@ export default function AgendaCalendar({
             toast.message("Esse horário já passou — escolha um horário futuro para o lembrete.");
           } else onSelectSlot(day, time);
         }}
-        eventClick={(info) => onSelectDay(String(info.event.extendedProps.date))}
+        eventClick={(info) => {
+          onSelectDay(String(info.event.extendedProps.date));
+          const item = items.find((i) => i.key === info.event.id);
+          if (item && info.view.type !== "dayGridMonth") onOpenItem(item);
+        }}
         dayCellClass={(info) =>
           info.view.type === "dayGridMonth" && toISODay(info.date) === selected ? "orbita-selected-day" : ""
         }

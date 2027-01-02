@@ -21,12 +21,14 @@ import { cn } from "@/lib/utils";
 import { useCreateGoal, useDeleteGoal, useDepositGoal, useGoals, useUpdateGoal } from "@/features/finance/hooks";
 import { installmentByDeadline, suggestedStepAmountOf } from "./goal-trail-math";
 
-export const GOAL_ICONS = ["landscape", "shield", "laptop_mac", "directions_car", "home", "school"];
+export const GOAL_ICONS = ["landscape", "shield", "laptop_mac", "directions_car", "two_wheeler", "home", "church", "school"];
 const ICON_COLORS: Record<string, string> = {
   landscape: "#2E8BEF",
   shield: "#20B878",
   laptop_mac: "#8B5CF6",
   directions_car: "#FF8A1E",
+  two_wheeler: "#C2410C",
+  church: "#0F8A7E",
   home: "#EC4E9C",
   school: "#D39500",
 };

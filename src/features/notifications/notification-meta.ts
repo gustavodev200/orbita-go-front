@@ -27,6 +27,7 @@ const KIND_ICON: Record<string, string> = {
   flashcards_due: "translate",
   weekly_review: "insights",
   daily_digest: "wb_sunny",
+  feedback_done: "task_alt",
 };
 
 export function kindIcon(kind: string): string {
@@ -52,6 +53,7 @@ const KIND_LINK: Record<string, string> = {
   flashcards_due: "Revisar agora",
   weekly_review: "Planejar semana",
   daily_digest: "Ver alertas",
+  feedback_done: "Ver melhorias",
 };
 
 export function linkLabel(kind: string): string {

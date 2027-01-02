@@ -15,7 +15,7 @@ export const LIFE_KINDS: { value: LifeEventKind; label: string; icon: string }[]
   { value: "milestone", label: "Marco", icon: "cake" },
 ];
 
-export const LIFE_ICONS = ["emoji_events", "rocket_launch", "school", "work", "home", "favorite", "flight", "cake", "child_care", "directions_car"] as const;
+export const LIFE_ICONS = ["emoji_events", "rocket_launch", "school", "work", "home", "favorite", "flight", "cake", "child_care", "directions_car", "two_wheeler", "church"] as const;
 
 /** Agrupa por ano (desc), mantendo a ordem cronológica decrescente dentro do ano. */
 export function groupByYear(events: TimelineEvent[]): [string, TimelineEvent[]][] {

@@ -67,6 +67,35 @@ test.describe("Agenda", () => {
     await expect(dialog.getByLabel("Horário do lembrete")).toHaveValue("10:00");
   });
 
+  test("editar lembrete: corrige texto e horário sem mexer no dia", async ({ authedPage: page, apiCalls }) => {
+    await stubPush(page);
+    await page.goto("/agenda");
+    // O calendário carrega depois e empurra a lista: espera para o menu abrir no lugar.
+    await expect(page.locator(".orbita-calendar [data-time]").first()).toBeVisible();
+    await page.getByRole("button", { name: "Opções do lembrete" }).click();
+    await page.getByRole("menuitem", { name: "Editar" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Editar lembrete");
+    await expect(dialog.getByLabel("Descreva o lembrete")).toHaveCount(0);
+    await expect(dialog.getByLabel("Título do lembrete")).toHaveValue("Pagar o aluguel");
+    await dialog.getByLabel("Título do lembrete").fill("Pagar o condomínio");
+    await dialog.getByLabel("Horário do lembrete").fill("10:30");
+    await dialog.getByRole("button", { name: "Salvar lembrete" }).click();
+    await expect(dialog).toBeHidden();
+    const patches = () => apiCalls.filter((c) => c.method === "PATCH" && c.pathname === "/reminders/rem-1").map((c) => c.body);
+    expect(patches()[0]).toEqual({ title: "Pagar o condomínio", kind: "finance", time: "10:30" });
+
+    // Toque na linha também abre; trocar a repetição envia o dia.
+    await page.getByRole("button", { name: "Editar Pagar o condomínio" }).click();
+    await dialog.getByRole("button", { name: "Todo dia", exact: true }).click();
+    await dialog.getByRole("button", { name: "Salvar lembrete" }).click();
+    await expect(dialog).toBeHidden();
+    expect(patches()[1]).toMatchObject({ repeat: "daily", dayOfMonth: null, date: null });
+    // Agora ocorre hoje: dá para editar pelo painel do dia e pelo calendário.
+    await page.locator(".orbita-calendar").getByText("Pagar o condomínio").click();
+    await expect(dialog.getByLabel("Horário do lembrete")).toHaveValue("10:30");
+  });
+
   test("selecionar lembretes e excluir em lote", async ({ authedPage: page, apiCalls }) => {
     await page.goto("/agenda");
     await page.getByRole("button", { name: "Selecionar" }).click();

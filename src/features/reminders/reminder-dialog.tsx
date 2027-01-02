@@ -9,41 +9,51 @@ import { SegmentedControl } from "@/components/orbita/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { isPastSlot } from "@/features/agenda/agenda-items";
 import { useEnsurePush } from "@/features/push/use-push-status";
-import type { ReminderDraft, Repeat } from "@/lib/api/schemas";
+import type { Reminder, ReminderDraft, Repeat } from "@/lib/api/schemas";
 import { addDaysISO, todayISO } from "@/lib/dates";
-import { useCreateReminder, useParseReminder } from "./hooks";
+import { useCreateReminder, useParseReminder, useUpdateReminder } from "./hooks";
 import { REPEAT_LABEL, nextFireDate, scheduleFromDate } from "./recurrence";
 
 const REPEATS: Repeat[] = ["none", "daily", "weekly", "monthly"];
 type Kind = ReminderDraft["kind"];
 
-/** Novo lembrete: escrever do seu jeito (opcional) ou preencher os campos. */
+/** Criar lembrete (escrevendo do seu jeito ou pelos campos) ou editar um existente. */
 export function ReminderDialog({
   open,
   onOpenChange,
+  reminder,
   initialDate,
   initialTime,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Lembrete em edição. */
+  reminder?: Reminder;
   initialDate?: string;
   /** "HH:mm" — vem do toque num horário da visão Dia/Semana. */
   initialTime?: string;
 }) {
   const today = todayISO();
   const [text, setText] = useState("");
-  const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<Kind>("task");
-  const [date, setDate] = useState(initialDate && initialDate >= today ? initialDate : today);
-  const [time, setTime] = useState(initialTime ?? "09:00");
-  const [repeat, setRepeat] = useState<Repeat>("none");
+  const [title, setTitle] = useState(reminder?.title ?? "");
+  const [kind, setKind] = useState<Kind>(reminder?.kind === "finance" ? "finance" : "task");
+  const startDate = reminder ? nextFireDate(reminder, today) : initialDate && initialDate >= today ? initialDate : today;
+  const [date, setDate] = useState(startDate);
+  const [time, setTime] = useState(reminder?.time ?? initialTime ?? "09:00");
+  const [repeat, setRepeat] = useState<Repeat>(reminder?.repeat ?? "none");
   const parse = useParseReminder();
   const ensurePush = useEnsurePush();
-  const create = useCreateReminder(() => {
+  const done = () => {
     onOpenChange(false);
     void ensurePush();
-  });
+  };
+  const create = useCreateReminder(done);
+  const update = useUpdateReminder(done);
+  const saving = create.isPending || update.isPending;
+  const past = repeat === "none" && isPastSlot(date, time);
+  const heading = reminder ? "Editar lembrete" : "Novo lembrete";
 
   const understand = () => {
     const t = text.trim();
@@ -61,34 +71,41 @@ export function ReminderDialog({
 
   const save = () => {
     const t = title.trim();
-    if (!t) return;
-    create.mutate({ title: t, kind, time, ...scheduleFromDate(repeat, date) });
+    if (!t || saving) return;
+    if (!reminder) return create.mutate({ title: t, kind, time, ...scheduleFromDate(repeat, date) });
+    // Dia só vai se mudou: "todo dia 31" aparece como 28 em fevereiro e não pode virar 28.
+    const rescheduled = repeat !== reminder.repeat || date !== startDate;
+    update.mutate({ id: reminder.id, input: { title: t, kind, time, ...(rescheduled ? scheduleFromDate(repeat, date) : {}) } });
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Novo lembrete">
-      <PanelHeader title="Novo lembrete" onClose={() => onOpenChange(false)} />
+    <Dialog open={open} onOpenChange={onOpenChange} title={heading}>
+      <PanelHeader title={heading} onClose={() => onOpenChange(false)} />
       <PanelBody className="gap-4">
-        <Input
-          tone="muted"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && understand()}
-          placeholder="Ex.: pagar o aluguel todo dia 5 às 9h"
-          aria-label="Descreva o lembrete"
-          icon={<Icon name="auto_awesome" size={20} className="text-g" />}
-          containerClassName="pr-1.5"
-          trailing={
-            <Button size="xs" variant="dark" onClick={understand} disabled={parse.isPending || !text.trim()}>
-              {parse.isPending ? "…" : "Preencher"}
-            </Button>
-          }
-        />
-        <div className="flex items-center gap-3 text-xs text-mut">
-          <span className="h-px flex-1 bg-bd" />
-          ou preencha
-          <span className="h-px flex-1 bg-bd" />
-        </div>
+        {reminder ? null : (
+          <>
+            <Input
+              tone="muted"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && understand()}
+              placeholder="Ex.: pagar o aluguel todo dia 5 às 9h"
+              aria-label="Descreva o lembrete"
+              icon={<Icon name="auto_awesome" size={20} className="text-g" />}
+              containerClassName="pr-1.5"
+              trailing={
+                <Button size="xs" variant="dark" onClick={understand} disabled={parse.isPending || !text.trim()}>
+                  {parse.isPending ? "…" : "Preencher"}
+                </Button>
+              }
+            />
+            <div className="flex items-center gap-3 text-xs text-mut">
+              <span className="h-px flex-1 bg-bd" />
+              ou preencha
+              <span className="h-px flex-1 bg-bd" />
+            </div>
+          </>
+        )}
         <Input
           size="hero"
           tone="raised"
@@ -149,10 +166,15 @@ export function ReminderDialog({
             </ChoiceChip>
           ))}
         </div>
+        {past ? (
+          <div role="status" className="text-[13px] leading-[1.4] text-mut">
+            Esse horário já passou. Escolha um horário futuro para receber o aviso.
+          </div>
+        ) : null}
       </PanelBody>
       <PanelFooter>
-        <Button size="lg" block disabled={!title.trim() || create.isPending} onClick={save}>
-          Criar lembrete
+        <Button size="lg" block disabled={!title.trim() || saving} onClick={save}>
+          {reminder ? "Salvar lembrete" : "Criar lembrete"}
         </Button>
       </PanelFooter>
     </Dialog>

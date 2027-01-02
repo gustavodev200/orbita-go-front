@@ -23,6 +23,15 @@ export function useCreateReminder(onDone?: (r: Reminder) => void) {
   });
 }
 
+export function useUpdateReminder(onDone?: (r: Reminder) => void) {
+  return useApiMutation({
+    mutationFn: ({ id, input }: { id: string; input: Partial<ReminderDraft> }) => updateReminder(id, input),
+    invalidate: [reminderKeys.all],
+    message: () => "Lembrete salvo",
+    onSuccess: (r) => onDone?.(r),
+  });
+}
+
 export function useDeleteReminder() {
   return useApiMutation({
     mutationFn: (id: string) => deleteReminder(id),

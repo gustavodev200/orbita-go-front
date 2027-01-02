@@ -33,18 +33,25 @@ function ReminderRow({ r, selection }: { r: Reminder; selection?: { checked: boo
   const toggle = useToggleReminder();
   const del = useDeleteReminder();
   const [enabled, setEnabled] = useState(r.enabled);
+  const openQuickAdd = useAppStore((s) => s.openQuickAdd);
+  const edit = () => openQuickAdd({ kind: "reminder", editing: r });
   return (
     <div className={cn("flex items-center gap-3 py-3 transition-opacity", !enabled && !selection && "opacity-50")}>
       {selection ? <SelectBox checked={selection.checked} label={`Selecionar ${r.title}`} onChange={selection.onToggle} /> : null}
       <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gs text-g">
         <Icon name={r.kind === "finance" ? "payments" : "notifications"} size={20} />
       </div>
-      <div className="min-w-0 flex-1">
+      <button
+        type="button"
+        aria-label={selection ? `Selecionar ${r.title}` : `Editar ${r.title}`}
+        onClick={selection ? selection.onToggle : edit}
+        className="min-w-0 flex-1 bg-transparent p-0 text-left"
+      >
         <div className="truncate text-[15px] leading-[1.25] font-medium">{r.title}</div>
         <div className="mt-1 text-xs leading-none text-mut">
           {whenLabel(r, todayISO())} · {r.time}
         </div>
-      </div>
+      </button>
       {selection ? null : (
         <>
           <Switch
@@ -63,6 +70,10 @@ function ReminderRow({ r, selection }: { r: Reminder; selection?: { checked: boo
               <Icon name="more_horiz" size={20} />
             </DropdownMenuTrigger>
             <DropdownMenuContent side="left" align="start">
+              <DropdownMenuItem tone="info" onSelect={edit}>
+                <Icon name="edit" />
+                Editar
+              </DropdownMenuItem>
               <DropdownMenuItem tone="danger" disabled={del.isPending} onSelect={() => del.mutate(r.id)}>
                 <Icon name="delete" />
                 Excluir
@@ -109,6 +120,10 @@ export function AgendaScreen() {
           items={agenda.items}
           selected={selected}
           onSelectDay={setSelected}
+          onOpenItem={(i) => {
+            if (i.reminder) openQuickAdd({ kind: "reminder", editing: i.reminder });
+            else if (i.task) openQuickAdd({ kind: "task", editing: i.task });
+          }}
           onSelectSlot={(date, time) => {
             setSelected(date);
             openQuickAdd({ kind: "reminder", date, time });

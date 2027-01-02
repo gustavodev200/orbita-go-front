@@ -50,7 +50,8 @@ function QuickAddLayer() {
       ) : null}
       {quickAdd.kind === "reminder" ? (
         <ReminderDialog
-          key={`r-${quickAdd.date}-${quickAdd.time}`}
+          key={quickAdd.editing?.id ?? `r-${quickAdd.date}-${quickAdd.time}`}
+          reminder={quickAdd.editing}
           open
           onOpenChange={onOpenChange}
           initialDate={quickAdd.date}

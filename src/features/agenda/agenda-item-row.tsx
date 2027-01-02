@@ -28,8 +28,11 @@ export function AgendaItemRow({ item }: { item: AgendaItem }) {
       <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: color }} />
       <button
         type="button"
-        disabled={item.kind !== "task"}
-        onClick={() => item.task && openQuickAdd({ kind: "task", editing: item.task })}
+        disabled={item.kind === "bill"}
+        onClick={() => {
+          if (item.task) openQuickAdd({ kind: "task", editing: item.task });
+          else if (item.reminder) openQuickAdd({ kind: "reminder", editing: item.reminder });
+        }}
         className="min-w-0 flex-1 bg-transparent p-0 text-left disabled:cursor-default"
       >
         <div className={cn("truncate text-[15px] leading-[1.25] font-medium", item.done ? "text-mut line-through" : "text-ink")}>

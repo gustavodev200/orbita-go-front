@@ -12,6 +12,8 @@ export const HABIT_ICONS = [
   "medication",
   "edit_note",
   "savings",
+  "church",
+  "two_wheeler",
 ] as const;
 
 export const HABIT_COLORS = ["#FF6A1F", "#3B82F6", "#16A34A", "#8B5CF6", "#EC4899", "#F59E0B"] as const;

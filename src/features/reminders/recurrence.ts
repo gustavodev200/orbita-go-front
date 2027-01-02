@@ -1,5 +1,5 @@
 import type { ReminderDraft } from "@/lib/api/schemas";
-import { addDaysISO, daysInMonth, formatDM, parseISODate } from "@/lib/dates";
+import { addDaysISO, daysInMonth, formatDM, parseISODate, shiftMonth } from "@/lib/dates";
 
 export const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 export const REPEAT_LABEL = { none: "Uma vez", daily: "Todo dia", weekly: "Toda semana", monthly: "Todo mês" } as const;
@@ -20,9 +20,10 @@ export function whenLabel(r: Schedule, today: string): string {
 /** Próxima data em que o lembrete dispara. */
 export function nextFireDate(r: Schedule, today: string): string {
   if (r.repeat === "monthly" && r.dayOfMonth) {
-    const [y, m, d] = today.split("-").map(Number);
-    const target = r.dayOfMonth >= d ? new Date(Date.UTC(y, m - 1, r.dayOfMonth)) : new Date(Date.UTC(y, m, r.dayOfMonth));
-    return target.toISOString().slice(0, 10);
+    // Mês curto: dia 31 cai no último dia, como no back.
+    const inMonth = (month: string) => `${month}-${String(Math.min(r.dayOfMonth!, daysInMonth(month))).padStart(2, "0")}`;
+    const thisMonth = inMonth(today.slice(0, 7));
+    return thisMonth >= today ? thisMonth : inMonth(shiftMonth(today.slice(0, 7), 1));
   }
   if (r.repeat === "weekly" && r.weekday != null) {
     const wd = parseISODate(today).getUTCDay();

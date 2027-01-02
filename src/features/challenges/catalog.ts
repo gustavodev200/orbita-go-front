@@ -4,7 +4,7 @@ import { addDaysISO, diffDays, todayISO } from "@/lib/dates";
 export const CHALLENGE_DURATIONS = [7, 21, 30] as const;
 export type ChallengeDuration = (typeof CHALLENGE_DURATIONS)[number];
 
-export const CHALLENGE_ICONS = ["bolt", "menu_book", "fitness_center", "no_food", "water_drop", "self_improvement", "savings", "translate", "bedtime", "phonelink_off"] as const;
+export const CHALLENGE_ICONS = ["bolt", "menu_book", "fitness_center", "no_food", "water_drop", "self_improvement", "savings", "translate", "bedtime", "phonelink_off", "church", "two_wheeler"] as const;
 export const CHALLENGE_COLORS = ["#FF6A1F", "#3B82F6", "#16A34A", "#8B5CF6", "#EC4899", "#F59E0B"] as const;
 
 /** Ideias prontas (um toque preenche o formulário). */

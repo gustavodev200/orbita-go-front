@@ -29,6 +29,8 @@ export const CATEGORIES = [
   { key: "ali", name: "Alimentação", icon: "restaurant", color: "#FF8A1E", type: "expense" },
   { key: "mer", name: "Mercado", icon: "shopping_cart", color: "#20B878", type: "expense" },
   { key: "tra", name: "Transporte", icon: "directions_car", color: "#2E8BEF", type: "expense" },
+  { key: "mot", name: "Moto", icon: "two_wheeler", color: "#C2410C", type: "expense" },
+  { key: "igr", name: "Igreja", icon: "church", color: "#0F8A7E", type: "expense" },
   { key: "cas", name: "Casa", icon: "home", color: "#8B5CF6", type: "expense" },
   { key: "laz", name: "Lazer", icon: "sports_esports", color: "#EC4E9C", type: "expense" },
   { key: "sau", name: "Saúde", icon: "medication", color: "#EE5A4F", type: "expense" },
