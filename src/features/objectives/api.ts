@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { send, get } from "@/lib/api/client";
-import { objectiveSchema, type ObjectiveArea, type ObjectiveHorizon, type ObjectiveMetric } from "@/lib/api/schemas";
+import { objectiveSchema, type ObjectiveArea, type ObjectiveHorizon, type ObjectiveKind, type ObjectiveMetric } from "@/lib/api/schemas";
 
 export const objectiveKeys = { all: ["objectives"] as const };
 
@@ -12,7 +12,9 @@ export type ObjectiveInput = {
   horizon: ObjectiveHorizon;
   area: ObjectiveArea;
   metric: ObjectiveMetric;
+  kind: ObjectiveKind;
   target: number | null;
+  marks: number[];
   unit: string | null;
   startDate: string | null;
   deadline: string | null;
@@ -23,12 +25,13 @@ export type ObjectiveInput = {
 export const getObjectives = () => get("/objectives", z.array(objectiveSchema));
 export const createObjective = (input: ObjectiveInput & { milestones?: string[] }) =>
   send("post", "/objectives", objectiveSchema, input);
-export const updateObjective = (id: string, input: Partial<ObjectiveInput> & { completed?: boolean }) =>
+export const updateObjective = (id: string, input: Partial<ObjectiveInput> & { completed?: boolean; countItems?: boolean }) =>
   send("patch", `/objectives/${id}`, objectiveSchema, input);
 export const deleteObjective = (id: string) => send("delete", `/objectives/${id}`, objectiveSchema);
 
-export const addMilestone = (id: string, title: string) =>
-  send("post", `/objectives/${id}/milestones`, objectiveSchema, { title });
+export type ListItem = { title: string; url: string | null };
+export const addMilestones = (id: string, items: ListItem[]) =>
+  send("post", `/objectives/${id}/milestones/batch`, objectiveSchema, { items });
 export const updateMilestone = (id: string, milestoneId: string, input: { title?: string; done?: boolean }) =>
   send("patch", `/objectives/${id}/milestones/${milestoneId}`, objectiveSchema, input);
 export const deleteMilestone = (id: string, milestoneId: string) =>
@@ -36,7 +39,13 @@ export const deleteMilestone = (id: string, milestoneId: string) =>
 
 export type EntryInput = { day: string; amount?: number; minutes?: number | null; note?: string | null };
 export const addEntry = (id: string, input: EntryInput) => send("post", `/objectives/${id}/entries`, objectiveSchema, input);
+export type EntryEdit = { id: string; day: string; amount: number; minutes: number | null };
+export const updateEntries = (id: string, input: { entries: EntryEdit[]; removed: string[] }) =>
+  send("patch", `/objectives/${id}/entries`, objectiveSchema, input);
 export const deleteEntry = (id: string, entryId: string) => send("delete", `/objectives/${id}/entries/${entryId}`, objectiveSchema);
+
+export const restoreObjectives = (input: { mode: "replace" | "merge"; objectives: unknown[] }) =>
+  send("post", "/objectives/restore", z.array(objectiveSchema), input);
 
 export const linkTask = (id: string, taskId: string, linked: boolean) =>
   send(linked ? "put" : "delete", `/objectives/${id}/tasks/${taskId}`, objectiveSchema);

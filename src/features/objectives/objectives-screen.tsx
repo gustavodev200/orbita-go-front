@@ -9,13 +9,19 @@ import { SectionHeader } from "@/components/orbita/section-header";
 import { EmptyState, QueryState } from "@/components/orbita/states";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import type { Objective, ObjectiveArea } from "@/lib/api/schemas";
+import type { Objective, ObjectiveArea, StudySession } from "@/lib/api/schemas";
 import { todayISO } from "@/lib/dates";
+import { StudyTimerCard } from "@/features/study-timer/study-timer-card";
+import { dropSession } from "@/features/study-timer/logic";
+import { startTimerFor, updateTimer } from "@/features/study-timer/timer";
+import { BackupActions } from "./backup-actions";
 import { AREAS } from "./catalog";
 import { AreaProgress } from "./dashboard/area-progress";
 import { ConsistencyMap } from "./dashboard/consistency-map";
 import { ObjectiveCard } from "./dashboard/objective-card";
+import { ObjectivesTable } from "./dashboard/objectives-table";
 import { PaceChart } from "./dashboard/pace-chart";
+import { TodayPanel } from "./dashboard/today-panel";
 import { WeekReview } from "./dashboard/week-review";
 import { YearHero } from "./dashboard/year-hero";
 import { EntryDialog, HistoryDialog } from "./entries";
@@ -25,7 +31,7 @@ import { ObjectiveDialog } from "./objective-dialog";
 import { defaultYear, inYear, startOf } from "./stats";
 
 type Filter = "all" | ObjectiveArea | "done";
-type Panel = { kind: "detail" | "entry" | "history"; id: string } | null;
+type Panel = { kind: "detail" | "entry" | "history"; id: string; session?: StudySession } | null;
 
 /** Metas: painel do ano, ritmo ideal, cards por tipo, revisão da semana e constância. */
 export function ObjectivesScreen() {
@@ -37,6 +43,7 @@ export function ObjectivesScreen() {
   const [filter, setFilter] = useState<Filter>("all");
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [table, setTable] = useState(false);
   const [form, setForm] = useState<{ open: boolean; editing?: Objective }>({ open: false });
 
   // "+ Meta" no menu rápido chega com ?nova=1 (abre o formulário; fechar limpa a URL).
@@ -58,6 +65,10 @@ export function ObjectivesScreen() {
   const activeFilter: Filter = filter === "all" || filter === "done" || areas.some((a) => a.value === filter) ? filter : "all";
   const shown = list.filter((o) => (activeFilter === "all" ? true : activeFilter === "done" ? o.completed : o.area === activeFilter));
   const opened = panel ? list.find((o) => o.id === panel.id) : undefined;
+  const edit = (o: Objective) => {
+    setForm({ open: true, editing: o });
+    setPanel(null);
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -91,13 +102,31 @@ export function ObjectivesScreen() {
           max={Math.max(thisYear + 1, ...years)}
           onYearChange={setPickedYear}
         />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)]">
+          <TodayPanel
+            objectives={list}
+            today={today}
+            onRegister={(o) => setPanel({ kind: o.metric === "checklist" ? "detail" : "entry", id: o.id })}
+            onTimer={(o) => {
+              startTimerFor(o.id);
+              document.getElementById("timer-de-estudo")?.scrollIntoView({ block: "center", behavior: "smooth" });
+            }}
+          />
+          <StudyTimerCard objectives={list} onRegister={(id, session) => setPanel({ kind: "entry", id, session })} />
+        </div>
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
           <PaceChart goals={goals} year={year} today={today} />
           <AreaProgress goals={goals} year={year} today={today} />
         </div>
 
         <div className="flex flex-col gap-3">
-          <SectionHeader title="Metas" />
+          <div className="flex items-center justify-between gap-3">
+            <SectionHeader title="Metas" />
+            <Button size="xs" variant="secondary" aria-pressed={table} onClick={() => setTable((v) => !v)}>
+              <Icon name={table ? "grid_view" : "table_rows"} size={16} />
+              {table ? "Ver como cards" : "Ver como tabela"}
+            </Button>
+          </div>
           <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
             <ChoiceChip variant="ink" size="xs" selected={activeFilter === "all"} onClick={() => setFilter("all")}>
               Todas
@@ -112,7 +141,9 @@ export function ObjectivesScreen() {
               Alcançadas
             </ChoiceChip>
           </div>
-          {shown.length ? (
+          {shown.length && table ? (
+            <ObjectivesTable objectives={shown} today={today} onOpen={(o) => setPanel({ kind: "detail", id: o.id })} />
+          ) : shown.length ? (
             <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
               {shown.map((o) => (
                 <ObjectiveCard
@@ -135,19 +166,26 @@ export function ObjectivesScreen() {
         <WeekReview objectives={list} today={today} />
         <ConsistencyMap objectives={list} year={year} today={today} />
       </QueryState>
+      {objectives.data ? <BackupActions objectives={list} today={today} /> : null}
 
       {opened && panel?.kind === "detail" ? (
         <ObjectiveDetail
           objective={opened}
           onOpenChange={(o) => !o && setPanel(null)}
           onRegister={() => setPanel({ kind: "entry", id: opened.id })}
-          onEdit={() => {
-            setForm({ open: true, editing: opened });
-            setPanel(null);
-          }}
+          onHistory={() => setPanel({ kind: "history", id: opened.id })}
+          onEdit={() => edit(opened)}
         />
       ) : null}
-      {opened && panel?.kind === "entry" ? <EntryDialog objective={opened} onClose={() => setPanel(null)} /> : null}
+      {opened && panel?.kind === "entry" ? (
+        <EntryDialog
+          objective={opened}
+          session={panel.session}
+          onClose={() => setPanel(null)}
+          onEdit={() => edit(opened)}
+          onSaved={() => panel.session && updateTimer((t) => dropSession(t, panel.session!.id))}
+        />
+      ) : null}
       {opened && panel?.kind === "history" ? <HistoryDialog objective={opened} onClose={() => setPanel(null)} /> : null}
       {formOpen ? (
         <ObjectiveDialog key={form.editing?.id ?? "new"} open onOpenChange={(o) => !o && closeForm()} objective={form.editing} />

@@ -5,17 +5,19 @@ import { useState } from "react";
 import { ChoiceChip } from "@/components/orbita/choice-chip";
 import { Icon } from "@/components/orbita/icon";
 import { FieldLabel, PanelBody, PanelFooter, PanelHeader } from "@/components/orbita/panel";
+import { SegmentedControl } from "@/components/orbita/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { Objective, ObjectiveArea, ObjectiveHorizon, ObjectiveMetric } from "@/lib/api/schemas";
+import type { Objective, ObjectiveArea, ObjectiveHorizon, ObjectiveKind, ObjectiveMetric } from "@/lib/api/schemas";
 import { addMonthsISO, todayISO } from "@/lib/dates";
-import { formatBRL, maskBRLInput, parseBRLToCents } from "@/lib/format";
+import { formatBRL, maskBRLInput } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { AREAS, HORIZONS, METRICS, OBJECTIVE_COLORS, OBJECTIVE_ICONS, areaOf, horizonForDeadline } from "./catalog";
+import { AREAS, HORIZONS, METRICS, OBJECTIVE_COLORS, OBJECTIVE_ICONS, areaOf, formatAmount, horizonForDeadline, parseAmount } from "./catalog";
 import { SavingsPlanBox } from "./entries";
 import { useSaveObjective } from "./hooks";
-import { savingsPlan, startOf } from "./stats";
+import { MAX_ITEMS, freshItems } from "./list-items";
+import { parseMarks, savingsPlan, startOf, suggestMarks } from "./stats";
 
 const textareaClass =
   "min-h-[76px] w-full resize-none rounded-2xl bg-sf2 px-4 py-3 text-[15px] leading-[1.45] text-ink outline-none placeholder:text-mut focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--g)_45%,transparent)]";
@@ -34,8 +36,10 @@ export function ObjectiveDialog({
   const [area, setArea] = useState<ObjectiveArea | null>(objective?.area ?? null);
   const [metric, setMetric] = useState<ObjectiveMetric>(objective?.metric ?? "checklist");
   const [target, setTarget] = useState(
-    objective?.target ? (objective.metric === "money" ? formatBRL(objective.target).replace("R$ ", "") : String(objective.target)) : "",
+    objective?.target ? (objective.metric === "money" ? formatBRL(objective.target).replace("R$ ", "") : objective.target.toLocaleString("pt-BR", { maximumFractionDigits: 2 })) : "",
   );
+  const [kind, setKind] = useState<ObjectiveKind>(objective?.kind ?? "sum");
+  const [marks, setMarks] = useState(() => (objective?.marks ?? []).map((m) => (objective?.metric === "money" ? m / 100 : m)).join("; "));
   const [unit, setUnit] = useState(objective?.unit ?? "");
   const [startDate, setStartDate] = useState(objective ? startOf(objective) : todayISO());
   const [iconTouched, setIconTouched] = useState(!!objective);
@@ -49,12 +53,23 @@ export function ObjectiveDialog({
   const save = useSaveObjective(() => onOpenChange(false));
   const label = objective ? "Editar meta" : "Nova meta";
 
-  const targetValue = metric === "money" ? parseBRLToCents(target) : Number(target || 0);
+  const targetValue = (target && parseAmount(metric, target)) || 0;
+  const scale = metric === "money" ? 100 : 1;
+  const canLevel = metric === "money" || metric === "count";
+  const level = canLevel && kind === "level";
+  const parsedMarks = parseMarks(marks);
+  const marksError = !parsedMarks
+    ? "Use só números, separados por ponto e vírgula."
+    : parsedMarks.length > 12
+      ? "Use até 12 marcos."
+      : targetValue && parsedMarks.some((m) => m * scale >= targetValue)
+        ? "Os marcos precisam ser menores que o alvo."
+        : null;
   const hasEntries = !!objective?.entries.length;
   const datesOk = !deadline || startDate <= deadline;
-  const valid = !!title.trim() && !!startDate && datesOk && (metric === "checklist" || targetValue > 0);
+  const valid = !!title.trim() && !!startDate && datesOk && (metric === "checklist" || (targetValue > 0 && !marksError));
   const plan =
-    metric === "money" && targetValue > 0 && startDate
+    metric === "money" && !level && targetValue > 0 && startDate
       ? savingsPlan({ target: targetValue, current: objective?.metric === "money" ? objective.current : 0, start: startDate, deadline: deadline || null }, todayISO())
       : null;
 
@@ -65,8 +80,10 @@ export function ObjectiveDialog({
     if (!objective && a === "finance" && metric === "checklist") setMetric("money");
   };
   const pickMetric = (m: ObjectiveMetric) => {
+    if (m === metric) return;
     setMetric(m);
     setTarget("");
+    setMarks("");
   };
 
   const pickDeadline = (d: string) => {
@@ -83,7 +100,9 @@ export function ObjectiveDialog({
         title: t,
         area: area ?? "personal",
         metric,
+        kind: level ? "level" : "sum",
         target: metric === "checklist" ? null : targetValue,
+        marks: metric === "checklist" ? [] : (parsedMarks ?? []).map((m) => Math.round(m * scale * 100) / 100),
         unit: metric === "count" ? unit.trim() || null : null,
         startDate,
         horizon,
@@ -93,11 +112,7 @@ export function ObjectiveDialog({
         icon,
         color,
       },
-      milestones: steps
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 30),
+      items: objective ? [] : freshItems([], steps).fresh.slice(0, MAX_ITEMS),
     });
   };
 
@@ -155,12 +170,12 @@ export function ObjectiveDialog({
               <Input
                 size="hero"
                 tone="raised"
-                inputMode="numeric"
+                inputMode={metric === "count" ? "decimal" : "numeric"}
                 containerClassName="flex-1"
                 icon={metric === "money" ? <span className="text-mut">R$</span> : undefined}
                 trailing={metric === "days" ? <span className="text-sm text-mut">dias</span> : undefined}
                 value={target}
-                onChange={(e) => setTarget(metric === "money" ? maskBRLInput(e.target.value) : e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 7))}
+                onChange={(e) => setTarget(metric === "money" ? maskBRLInput(e.target.value) : e.target.value.replace(metric === "count" ? /[^\d.,]/g : /\D/g, "").slice(0, 10))}
                 placeholder={metric === "money" ? "50.000,00" : metric === "days" ? "80" : "3"}
                 aria-label="Alvo da meta"
                 className="font-semibold"
@@ -172,7 +187,7 @@ export function ObjectiveDialog({
                   containerClassName="flex-1"
                   value={unit}
                   onChange={(e) => setUnit(e.target.value)}
-                  placeholder="livros, km…"
+                  placeholder="livros, km, h…"
                   aria-label="Unidade"
                   maxLength={20}
                 />
@@ -180,6 +195,52 @@ export function ObjectiveDialog({
             </div>
           ) : null}
         </div>
+        {canLevel ? (
+          <div>
+            <FieldLabel>Como registrar</FieldLabel>
+            <SegmentedControl
+              ariaLabel="Como registrar"
+              className={cn(hasEntries && "pointer-events-none opacity-50")}
+              value={kind}
+              onChange={(k) => !hasEntries && setKind(k)}
+              options={[
+                { value: "sum", label: "Somar" },
+                { value: "level", label: "Valor atual" },
+              ]}
+            />
+            <div className="mt-2 text-[13px] leading-[1.4] text-mut">
+              {level
+                ? "Você registra o valor de agora, que pode subir e cair (ex.: receita mensal). O ritmo ideal começa devagar: na metade do prazo, 25% do alvo."
+                : "Cada registro soma ao total. O ritmo ideal é constante."}
+            </div>
+          </div>
+        ) : null}
+        {metric !== "checklist" ? (
+          <div>
+            <FieldLabel>Marcos (opcional)</FieldLabel>
+            <div className="flex gap-2">
+              <Input
+                tone="raised"
+                containerClassName="flex-1"
+                inputMode="text"
+                value={marks}
+                onChange={(e) => setMarks(e.target.value)}
+                placeholder="Ex.: 100; 300; 600"
+                aria-label="Marcos"
+                aria-invalid={!!marksError}
+              />
+              <Button variant="secondary" disabled={targetValue <= scale} onClick={() => setMarks(suggestMarks(targetValue / scale, level).join("; "))}>
+                Sugerir
+              </Button>
+            </div>
+            <div className={cn("mt-2 text-[13px] leading-[1.4]", marksError ? "text-rd" : "text-mut")}>
+              {marksError ??
+                (parsedMarks?.length
+                  ? `Marcos: ${parsedMarks.map((m) => formatAmount({ metric, unit: unit.trim() || null }, m * scale)).join(" · ")}`
+                  : "Etapas no caminho até o alvo, com comemoração em cada uma.")}
+            </div>
+          </div>
+        ) : null}
         <div>
           <FieldLabel>Início</FieldLabel>
           <Input type="date" tone="raised" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Início da meta" className="text-[15px] font-medium" />
@@ -220,7 +281,7 @@ export function ObjectiveDialog({
             <div className="mt-2.5">
               <SavingsPlanBox plan={plan} />
             </div>
-          ) : metric === "money" && !deadline ? (
+          ) : metric === "money" && !level && !deadline ? (
             <div className="mt-2 text-[13px] leading-[1.4] text-mut">Escolha um prazo para ver quanto guardar por dia.</div>
           ) : null}
         </div>
@@ -268,7 +329,7 @@ export function ObjectiveDialog({
         </div>
         {!objective ? (
           <div>
-            <FieldLabel>Checklist (um item por linha, opcional)</FieldLabel>
+            <FieldLabel>Lista (um item por linha, com link se quiser)</FieldLabel>
             <textarea
               value={steps}
               onChange={(e) => setSteps(e.target.value)}

@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { useEnsurePush } from "@/features/push/use-push-status";
 import { useCreateReminder, useDeleteReminder, useReminders } from "@/features/reminders/hooks";
 import { areaOf, formatMinutes, plural, shortDay } from "../catalog";
-import { mondayOf, weekReview } from "../stats";
+import { useStudyTimer } from "@/features/study-timer/timer";
+import { activityDays, mondayOf, weekReview } from "../stats";
 
 const REMINDER_TITLE = "Revisar a semana das metas";
 
@@ -54,7 +55,9 @@ function Stat({ label, value, previous }: { label: string; value: string; previo
 export function WeekReview({ objectives, today }: { objectives: Objective[]; today: string }) {
   const thisWeek = mondayOf(today);
   const [monday, setMonday] = useState(thisWeek);
-  const r = weekReview(objectives, monday, today);
+  const timerDays = useStudyTimer().data?.days ?? {};
+  const r = weekReview(objectives, monday, today, timerDays);
+  const oldest = [...Object.keys(timerDays), ...objectives.flatMap(activityDays)].reduce((a, b) => (b < a ? b : a), today);
   const max = Math.max(1, ...r.studyByDay.map((d) => d.minutes));
   const nav = "flex size-8 items-center justify-center rounded-full bg-sf2 text-ink hover:bg-bd disabled:opacity-35";
 
@@ -70,7 +73,7 @@ export function WeekReview({ objectives, today }: { objectives: Objective[]; tod
         </div>
         <div className="flex items-center gap-1.5">
           <SundayReminderButton />
-          <button type="button" aria-label="Semana anterior" className={nav} onClick={() => setMonday(addDaysISO(monday, -7))}>
+          <button type="button" aria-label="Semana anterior" className={nav} disabled={monday <= mondayOf(oldest)} onClick={() => setMonday(addDaysISO(monday, -7))}>
             <Icon name="chevron_left" size={20} />
           </button>
           <button type="button" aria-label="Próxima semana" className={nav} disabled={monday >= thisWeek} onClick={() => setMonday(addDaysISO(monday, 7))}>

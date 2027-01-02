@@ -44,6 +44,7 @@
   --area-career: #4a3aa7;
   --area-relationships: #e87ba4;
   --area-personal: #2a78d6;
+  --area-home: #008300;
   --card-shadow: 0 1px 2px rgba(20, 20, 22, 0.04), 0 4px 16px rgba(20, 20, 22, 0.04);
 
   /* Categorias — fixas nos dois temas */
@@ -103,6 +104,7 @@
   --area-career: #9085e9;
   --area-relationships: #d55181;
   --area-personal: #3987e5;
+  --area-home: #008300;
   --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 

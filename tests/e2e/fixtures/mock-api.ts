@@ -56,6 +56,7 @@ export async function mockApi(page: Page, apiUrl: string): Promise<RecordedCall[
   const reminders: Reminder[] = REMINDERS.map((r) => ({ ...r }));
   const habits = HABITS.map((h) => ({ ...h, checks: [...h.checks] }));
   const objectives: Record<string, unknown>[] = OBJECTIVES.map((o) => structuredClone(o));
+  let studyTimer: object = { mode: "free", startedAt: 0, firstAt: 0, accumulated: 0, cycles: 0, breakUntil: 0, objectiveId: null, sessions: [], days: {} };
   const challenges: Record<string, unknown>[] = CHALLENGES.map((c) => structuredClone(c));
   const feedback: Record<string, unknown>[] = FEEDBACK.map((f) => ({ ...f }));
   const lifeEvents: Record<string, unknown>[] = [];
@@ -275,6 +276,23 @@ export async function mockApi(page: Page, apiUrl: string): Promise<RecordedCall[
       objectives.push(o);
       return json(route, o);
     }
+    if (pathname === "/study-timer") {
+      if (method === "PUT") studyTimer = body as object;
+      return json(route, studyTimer);
+    }
+    if (pathname === "/objectives/restore") {
+      const input = body as { mode: string; objectives: Record<string, unknown>[] };
+      if (input.mode === "replace") objectives.length = 0;
+      for (const o of input.objectives)
+        objectives.push({ id: `obj-r${objectives.length}`, progress: 0, completed: false, createdAt: new Date().toISOString(), current: 0, tasks: [], habits: [], ...o, milestones: [], entries: [] });
+      return json(route, objectives);
+    }
+    const objBatch = pathname.match(/^\/objectives\/([^/]+)\/milestones\/batch$/);
+    if (objBatch) {
+      const o = objectives.find((x) => x.id === objBatch[1]) as { milestones: object[] };
+      for (const item of (body as { items: object[] }).items) o.milestones.push({ id: `ms-${o.milestones.length + 10}`, done: false, doneAt: null, entryId: null, ...item });
+      return json(route, o);
+    }
     const objMilestone = pathname.match(/^\/objectives\/([^/]+)\/milestones(?:\/([^/]+))?$/);
     if (objMilestone) {
       const o = objectives.find((x) => x.id === objMilestone[1]) as { milestones: { id: string; title: string; done: boolean }[] };
@@ -293,7 +311,11 @@ export async function mockApi(page: Page, apiUrl: string): Promise<RecordedCall[
 
     const objEntry = pathname.match(/^\/objectives\/([^/]+)\/entries(?:\/([^/]+))?$/);
     if (objEntry) {
-      const o = objectives.find((x) => x.id === objEntry[1]) as { current: number; entries: { id: string; day: string; amount: number }[] };
+      const o = objectives.find((x) => x.id === objEntry[1]) as { kind?: string; current: number; entries: { id: string; day: string; amount: number }[] };
+      if (method === "PATCH") {
+        const edit = body as { entries: { id: string }[]; removed: string[] };
+        o.entries = o.entries.filter((e) => !edit.removed.includes(e.id)).map((e) => ({ ...e, ...edit.entries.find((x) => x.id === e.id) }));
+      }
       if (method === "POST") o.entries.unshift({ id: `ent-${o.entries.length + 1}`, amount: 1, ...(body as { day: string }) });
       if (method === "DELETE") o.entries = o.entries.filter((e) => e.id !== objEntry[2]);
       o.current = o.entries.reduce((s, e) => s + e.amount, 0);

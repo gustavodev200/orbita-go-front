@@ -58,11 +58,13 @@ export function ObjectiveDetail({
   onOpenChange,
   onEdit,
   onRegister,
+  onHistory,
 }: {
   objective: Objective;
   onOpenChange: (open: boolean) => void;
   onEdit: () => void;
   onRegister: () => void;
+  onHistory: () => void;
 }) {
   const qc = useQueryClient();
   const tasks = useTasks();
@@ -153,17 +155,25 @@ export function ObjectiveDetail({
               </SectionTitle>
               {average ? <div className="text-[13px] leading-[1.4] text-mut">{average}</div> : null}
               <EntryList objective={o} />
-              {!o.completed ? (
-                <Button variant="secondary" onClick={onRegister}>
-                  <Icon name="add" size={20} />
-                  Registrar
-                </Button>
-              ) : null}
+              <div className="flex gap-2">
+                {o.entries.length ? (
+                  <Button variant="secondary" className="flex-1" onClick={onHistory}>
+                    <Icon name="edit" size={20} />
+                    Editar histórico
+                  </Button>
+                ) : null}
+                {!o.completed ? (
+                  <Button variant="secondary" className="flex-1" onClick={onRegister}>
+                    <Icon name="add" size={20} />
+                    Registrar
+                  </Button>
+                ) : null}
+              </div>
             </>
           ) : null}
 
           <SectionTitle icon="checklist" count={o.milestones.length ? `${doneSteps}/${o.milestones.length}` : undefined}>
-            Checklist
+            Lista
           </SectionTitle>
           <ObjectiveChecklist objective={o} />
 

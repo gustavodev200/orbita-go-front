@@ -6,45 +6,70 @@ import { Icon } from "@/components/orbita/icon";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { Objective } from "@/lib/api/schemas";
-import { diffDays, todayISO } from "@/lib/dates";
+import { diffDays } from "@/lib/dates";
 import { formatBRL } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { areaOf, formatAmount, formatMinutes, objectiveProgress, plural, shortDay } from "../catalog";
 import { planOf } from "../entries";
 import { ObjectiveChecklist } from "../objective-checklist";
-import { activityDays, expectedAt, minutesOf, paceOf, startOf, type PaceStatus } from "../stats";
+import { expectedAt, minutesOf, peakOf, projectionOf, sparkPoints, startOf, statusOf, targetOf, type PaceStatus } from "../stats";
 
-const STATUS: Record<PaceStatus, { label: string; icon: string; color: string }> = {
+export const STATUS: Record<PaceStatus, { label: string; icon: string; color: string }> = {
   done: { label: "Concluída", icon: "check", color: "#0aac23" },
   ahead: { label: "À frente", icon: "arrow_upward", color: "#0aac23" },
   on_track: { label: "No ritmo", icon: "trending_up", color: "#0aac23" },
   attention: { label: "Atenção", icon: "priority_high", color: "#fbb315" },
   late: { label: "Atrasada", icon: "arrow_downward", color: "#dc3c3d" },
+  missed: { label: "Prazo encerrado", icon: "close", color: "#dc3c3d" },
   waiting: { label: "Aguardando", icon: "schedule", color: "var(--mut)" },
   no_deadline: { label: "Sem prazo", icon: "remove", color: "var(--mut)" },
 };
 
-function datesLabel(o: Objective, today: string): string {
+/** "1 jan → 31 dez". */
+export function periodLabel(o: Objective, today: string): string {
   const year = today.slice(0, 4);
   const start = startOf(o);
   // Mostra o ano só quando início e prazo caem em anos diferentes.
   const ref = o.deadline && o.deadline.slice(0, 4) !== start.slice(0, 4) ? year : undefined;
   const range = o.deadline ? `${shortDay(start, ref)} → ${shortDay(o.deadline, ref)}` : `Desde ${shortDay(start, year)}`;
+  return range;
+}
+
+function datesLabel(o: Objective, today: string): string {
+  const range = periodLabel(o, today);
+  const start = startOf(o);
   if (o.completed) return range;
   if (today < start) return `${range} · começa em ${plural(diffDays(today, start), "dia", "dias")}`;
   if (!o.deadline) return `${range} · sem prazo`;
   const left = diffDays(today, o.deadline);
-  if (left < 0) return `${range} · venceu há ${plural(-left, "dia", "dias")}`;
-  return left === 0 ? `${range} · termina hoje` : `${range} · ${left === 1 ? "falta 1 dia" : `faltam ${left} dias`}`;
+  if (left < 0) return `${range} · prazo encerrado`;
+  return left === 0 ? `${range} · último dia` : `${range} · ${left === 1 ? "falta 1 dia" : `faltam ${left} dias`}`;
 }
 
-function paceText(o: Objective, status: PaceStatus, gap: number, today: string): string {
-  const points = plural(Math.max(1, Math.round(Math.abs(gap))), "ponto", "pontos");
-  if (status === "done") return o.completed ? `Alcançada${o.completedAt ? ` em ${shortDay(todayISO(new Date(o.completedAt)), today.slice(0, 4))}` : ""}` : "Chegou a 100%";
-  if (status === "waiting") return `Começa em ${shortDay(startOf(o))}`;
-  if (today < startOf(o)) return `Adiantada: o ritmo conta a partir de ${shortDay(startOf(o))}`;
-  if (status === "no_deadline") return "Coloque um prazo para medir o ritmo";
-  if (status === "on_track") return "Dentro do ritmo ideal";
-  return `${points} ${gap > 0 ? "à frente" : "atrás"} do ritmo ideal`;
+/** Minigráfico em degraus: o valor só muda quando há registro. */
+function Sparkline({ objective: o, today, color }: { objective: Objective; today: string; color: string }) {
+  const points = sparkPoints(o, today);
+  if (!points.length) return null;
+  const W = 96;
+  const H = 38;
+  const from = points[0].day;
+  const span = Math.max(1, diffDays(from, today));
+  const max = Math.max(targetOf(o), ...points.map((p) => p.value)) || 1;
+  const x = (day: string) => 3 + (diffDays(from, day) / span) * (W - 7);
+  const y = (value: number) => H - 4 - (value / max) * (H - 8);
+  const last = points[points.length - 1];
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="shrink-0" aria-hidden>
+      <path
+        d={`M${x(from)},${y(0)}${points.slice(1).map((p) => ` H${x(p.day).toFixed(1)} V${y(p.value).toFixed(1)}`).join("")}`}
+        fill="none"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <circle cx={x(last.day)} cy={y(last.value)} r="3" fill={color} />
+    </svg>
+  );
 }
 
 /** Card da meta: tipo, situação, valor, ritmo, checklist e registro rápido. */
@@ -64,13 +89,16 @@ export function ObjectiveCard({
   const [listOpen, setListOpen] = useState(false);
   const listId = useId();
   const area = areaOf(o.area);
-  const { status, gap } = paceOf(o, today);
-  const s = STATUS[status];
+  const s = STATUS[statusOf(o, today)];
+  const projection = projectionOf(o, today);
   const progress = objectiveProgress(o);
-  const expected = o.completed ? null : expectedAt(o, today);
+  const expected = o.completed || progress >= 100 || (o.deadline && today > o.deadline) ? null : expectedAt(o, today);
   const items = [...o.milestones, ...o.tasks];
   const minutes = minutesOf(o);
-  const days = new Set(activityDays(o)).size;
+  const timedDays = new Set(o.entries.filter((e) => e.minutes).map((e) => e.day)).size;
+  const peak = o.marks.length ? peakOf(o) : 0;
+  const nextMark = o.marks.find((m) => m > peak);
+  const reached = o.marks.filter((m) => m <= peak).length;
   const plan = planOf(o, today);
   const numeric = o.metric !== "checklist";
 
@@ -97,9 +125,12 @@ export function ObjectiveCard({
         <div className="mt-2 text-[13px] leading-[1.35] text-mut">{datesLabel(o, today)}</div>
         {o.expectedResult ? <div className="mt-1 truncate text-[13px] leading-[1.35] text-mut">{o.expectedResult}</div> : null}
 
-        <div className="mt-4 leading-none">
-          <span className="num text-[38px] font-bold">{progress}</span>
-          <span className="text-mut">%</span>
+        <div className="mt-4 flex items-end justify-between gap-3 leading-none">
+          <span>
+            <span className="num text-[38px] font-bold">{progress}</span>
+            <span className="text-mut">%</span>
+          </span>
+          <Sparkline objective={o} today={today} color={area.color} />
         </div>
         <div className="mt-2 text-[13px] leading-[1.35] text-mut">
           {numeric ? (
@@ -121,8 +152,33 @@ export function ObjectiveCard({
           {expected !== null && expected > 0 ? (
             <span title={`Ritmo ideal hoje: ${Math.round(expected)}%`} className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-ink" style={{ left: `${expected}%` }} />
           ) : null}
+          {o.marks.map((m) => (
+            <span
+              key={m}
+              aria-hidden
+              title={`Marco: ${formatAmount(o, m)}`}
+              className={cn("absolute top-1/2 size-2 -translate-1/2 rounded-full ring-2 ring-sf", peak >= m ? "bg-ink" : "bg-mut")}
+              style={{ left: `${(m / (o.target || 1)) * 100}%` }}
+            />
+          ))}
         </div>
 
+        {o.marks.length && progress < 100 ? (
+          <div className="mt-3 flex justify-between gap-3 text-[13px] leading-[1.35] text-mut">
+            <span>
+              {nextMark ? (
+                <>
+                  Próximo marco: <b className="text-ink">{formatAmount(o, nextMark)}</b> · falta {formatAmount(o, Math.round((nextMark - o.current) * 100) / 100)}
+                </>
+              ) : (
+                "Todos os marcos batidos"
+              )}
+            </span>
+            <span className="num shrink-0">
+              {reached}/{o.marks.length}
+            </span>
+          </div>
+        ) : null}
         {plan ? (
           <div className="mt-3 text-[13px] leading-[1.45] text-mut">
             Guarde <b className="text-ink">{formatBRL(plan.perDay)}</b> por dia
@@ -135,7 +191,7 @@ export function ObjectiveCard({
             <span>
               Tempo: <b className="text-ink">{formatMinutes(minutes)}</b>
             </span>
-            <span>média {formatMinutes(Math.round(minutes / Math.max(1, days)))} por dia</span>
+            <span>média {formatMinutes(Math.round(minutes / Math.max(1, timedDays)))} por dia</span>
           </div>
         ) : null}
 
@@ -155,7 +211,10 @@ export function ObjectiveCard({
         ) : null}
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
-          <span className="min-w-[110px] flex-1 text-[13px] leading-[1.35] text-mut">{paceText(o, status, gap, today)}</span>
+          <span className="min-w-[110px] flex-1 text-[13px] leading-[1.35] text-mut">
+            {projection.text}
+            {projection.percent !== undefined ? <b className="text-ink"> {projection.percent}%</b> : null}
+          </span>
           {numeric ? (
             <span className="flex gap-1.5">
               {o.entries.length ? (

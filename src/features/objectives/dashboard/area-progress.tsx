@@ -1,16 +1,15 @@
 import { Card, CardTitle } from "@/components/ui/card";
 import type { Objective } from "@/lib/api/schemas";
 import { plural } from "../catalog";
-import { areaRows, yearClock } from "../stats";
+import { areaRows } from "../stats";
 
-/** Progresso médio por tipo de meta, com um traço marcando quanto do ano já passou. */
+/** Progresso médio por tipo de meta, com um traço marcando o ritmo ideal das metas dela. */
 export function AreaProgress({ goals, year, today, className }: { goals: Objective[]; year: number; today: string; className?: string }) {
   const rows = areaRows(goals, today);
-  const { pct } = yearClock(year, today);
   return (
     <Card className={className}>
       <CardTitle>Por área</CardTitle>
-      <p className="mt-1.5 mb-3 text-[13px] leading-[1.35] text-mut">Traço vertical = onde o ano está</p>
+      <p className="mt-1.5 mb-3 text-[13px] leading-[1.35] text-mut">Traço vertical = ritmo ideal da área hoje</p>
       {rows.length ? (
         <ul className="m-0 list-none p-0">
           {rows.map((r) => (
@@ -24,7 +23,7 @@ export function AreaProgress({ goals, year, today, className }: { goals: Objecti
                 <div className="h-full overflow-hidden rounded-full bg-sf2">
                   <div className="h-full rounded-full" style={{ width: `${r.progress}%`, minWidth: r.progress > 0 ? 3 : 0, background: r.color }} />
                 </div>
-                <span className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-ink" style={{ left: `${pct}%` }} />
+                {r.ideal !== null ? <span className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-ink" style={{ left: `${r.ideal}%` }} /> : null}
               </div>
               <span className="num w-10 text-right text-sm leading-none font-semibold">{Math.round(r.progress)}%</span>
             </li>

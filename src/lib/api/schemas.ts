@@ -314,17 +314,21 @@ export const objectiveHorizonSchema = z.enum(["short", "medium", "long"]);
 export type ObjectiveHorizon = z.infer<typeof objectiveHorizonSchema>;
 
 /** Tipo da meta (área da vida). */
-export const objectiveAreaSchema = z.enum(["finance", "health", "learning", "career", "relationships", "personal"]);
+export const objectiveAreaSchema = z.enum(["finance", "health", "learning", "career", "relationships", "personal", "home"]);
 export type ObjectiveArea = z.infer<typeof objectiveAreaSchema>;
 
 /** Como a meta é medida: checklist ou alvo numérico com registros. */
 export const objectiveMetricSchema = z.enum(["checklist", "money", "days", "count"]);
 export type ObjectiveMetric = z.infer<typeof objectiveMetricSchema>;
 
+/** `sum`: registros somam. `level`: vale o valor do último registro (ex.: MRR). */
+export const objectiveKindSchema = z.enum(["sum", "level"]);
+export type ObjectiveKind = z.infer<typeof objectiveKindSchema>;
+
 export const objectiveEntrySchema = z.object({
   id: z.string(),
   day: z.string(),
-  /** Centavos (money), unidades (count) ou 1 (days). */
+  /** Centavos (money), unidades (count) ou dias (0 = dia já contado, só tempo). Negativo corrige o total. */
   amount: z.number(),
   minutes: z.number().nullable().default(null),
   note: z.string().nullable().default(null),
@@ -340,8 +344,13 @@ export const objectiveSchema = z.object({
   horizon: objectiveHorizonSchema,
   area: objectiveAreaSchema.catch("personal"),
   metric: objectiveMetricSchema.default("checklist"),
+  kind: objectiveKindSchema.default("sum"),
   /** Centavos (money), dias (days) ou unidades (count); nulo em checklist. */
   target: z.number().nullable().default(null),
+  /** Marcos no caminho até o alvo, em ordem crescente. */
+  marks: z.array(z.number()).default([]),
+  /** Marcar item da lista soma 1 (só em quantidade inteira). */
+  countItems: z.boolean().default(true),
   unit: z.string().nullable().default(null),
   /** Total registrado, na unidade de `target`. */
   current: z.number().default(0),
@@ -357,7 +366,17 @@ export const objectiveSchema = z.object({
   /** 0–100: etapas + tarefas vinculadas feitas. */
   progress: z.number(),
   milestones: z
-    .array(z.object({ id: z.string(), title: z.string(), done: z.boolean(), doneAt: z.string().nullable().default(null) }))
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        url: z.string().nullable().default(null),
+        done: z.boolean(),
+        doneAt: z.string().nullable().default(null),
+        /** Registro (+1) criado ao marcar o item. */
+        entryId: z.string().nullable().default(null),
+      }),
+    )
     .default([]),
   tasks: z
     .array(
@@ -373,6 +392,21 @@ export const objectiveSchema = z.object({
   habits: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string(), color: z.string() })).default([]),
 });
 export type Objective = z.infer<typeof objectiveSchema>;
+
+/** Timer de estudo. Tempos em milissegundos; 0 = nenhum. */
+export const studyTimerSchema = z.object({
+  mode: z.enum(["free", "pomodoro"]),
+  startedAt: z.number(),
+  firstAt: z.number(),
+  accumulated: z.number(),
+  cycles: z.number(),
+  breakUntil: z.number(),
+  objectiveId: z.string().nullable(),
+  sessions: z.array(z.object({ id: z.string(), at: z.number(), ms: z.number(), objectiveId: z.string().nullable() })),
+  days: z.record(z.string(), z.number()),
+});
+export type StudyTimer = z.infer<typeof studyTimerSchema>;
+export type StudySession = StudyTimer["sessions"][number];
 
 export const feedbackKindSchema = z.enum(["bug", "improvement"]);
 export type FeedbackKind = z.infer<typeof feedbackKindSchema>;

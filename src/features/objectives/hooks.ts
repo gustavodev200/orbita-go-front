@@ -8,7 +8,7 @@ import { habitKeys } from "@/features/habits/api";
 import { taskKeys } from "@/features/tasks/api";
 import {
   addEntry,
-  addMilestone,
+  addMilestones,
   createObjective,
   deleteEntry,
   deleteMilestone,
@@ -17,26 +17,38 @@ import {
   linkHabit,
   linkTask,
   objectiveKeys,
+  restoreObjectives,
+  updateEntries,
   updateMilestone,
   updateObjective,
+  type EntryEdit,
   type EntryInput,
+  type ListItem,
   type ObjectiveInput,
 } from "./api";
+import { celebrate } from "./celebrate";
 
 export function useObjectives() {
   return useQuery({ queryKey: objectiveKeys.all, queryFn: getObjectives });
 }
 
-/** Troca a meta atualizada no cache (as rotas de etapa/vínculo devolvem a meta inteira). */
+/** Troca a meta atualizada no cache (as rotas de etapa/vínculo devolvem a meta inteira) e comemora marcos. */
 function useReplaceObjective() {
   const qc = useQueryClient();
-  return (o: Objective) => qc.setQueryData<Objective[]>(objectiveKeys.all, (old) => old?.map((x) => (x.id === o.id ? o : x)));
+  return (o: Objective) => {
+    const before = qc.getQueryData<Objective[]>(objectiveKeys.all)?.find((x) => x.id === o.id);
+    qc.setQueryData<Objective[]>(objectiveKeys.all, (old) => old?.map((x) => (x.id === o.id ? o : x)));
+    if (before) celebrate(before, o);
+  };
 }
 
 export function useSaveObjective(onDone?: (o: Objective) => void) {
   return useApiMutation({
-    mutationFn: ({ id, input, milestones }: { id?: string; input: ObjectiveInput; milestones?: string[] }) =>
-      id ? updateObjective(id, input) : createObjective({ ...input, milestones }),
+    mutationFn: async ({ id, input, items = [] }: { id?: string; input: ObjectiveInput; items?: ListItem[] }) => {
+      if (id) return updateObjective(id, input);
+      const created = await createObjective(input);
+      return items.length ? addMilestones(created.id, items) : created;
+    },
     invalidate: [objectiveKeys.all],
     message: (_o, v) => (v.id ? "Meta salva" : "Meta criada"),
     onSuccess: (o) => onDone?.(o),
@@ -64,7 +76,7 @@ export function useDeleteObjective() {
 export function useMilestoneActions() {
   const replace = useReplaceObjective();
   const add = useApiMutation({
-    mutationFn: ({ id, title }: { id: string; title: string }) => addMilestone(id, title),
+    mutationFn: ({ id, items }: { id: string; items: ListItem[] }) => addMilestones(id, items),
     onSuccess: replace,
   });
   const toggle = useApiMutation({
@@ -73,10 +85,16 @@ export function useMilestoneActions() {
     onSuccess: replace,
   });
   const remove = useApiMutation({
-    mutationFn: ({ id, milestoneId }: { id: string; milestoneId: string }) => deleteMilestone(id, milestoneId),
+    mutationFn: ({ id, milestoneId }: { id: string; milestoneId: string; counted?: boolean }) => deleteMilestone(id, milestoneId),
+    message: (_o, v) => (v.counted ? "Item apagado. O progresso que ele somou continua valendo." : undefined),
     onSuccess: replace,
   });
-  return { add, toggle, remove };
+  const count = useApiMutation({
+    mutationFn: ({ id, countItems }: { id: string; countItems: boolean }) => updateObjective(id, { countItems }),
+    message: (o) => (o.countItems ? "Vale para os próximos que você marcar." : "Marcar como feito não mexe mais no progresso."),
+    onSuccess: replace,
+  });
+  return { add, toggle, remove, count };
 }
 
 export function useAddEntry(onDone?: () => void) {
@@ -86,6 +104,31 @@ export function useAddEntry(onDone?: () => void) {
     message: () => "Progresso registrado",
     onSuccess: (o) => {
       replace(o);
+      onDone?.();
+    },
+  });
+}
+
+export function useUpdateEntries(onDone?: () => void) {
+  const replace = useReplaceObjective();
+  return useApiMutation({
+    mutationFn: ({ id, ...input }: { id: string; entries: EntryEdit[]; removed: string[] }) => updateEntries(id, input),
+    message: () => "Histórico salvo",
+    onSuccess: (o) => {
+      replace(o);
+      onDone?.();
+    },
+  });
+}
+
+export function useRestoreObjectives(onDone?: () => void) {
+  const qc = useQueryClient();
+  return useApiMutation({
+    mutationFn: restoreObjectives,
+    invalidate: [taskKeys.all, habitKeys.all, ["timeline"]],
+    message: () => "Backup restaurado",
+    onSuccess: (list) => {
+      qc.setQueryData(objectiveKeys.all, list);
       onDone?.();
     },
   });
