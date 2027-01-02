@@ -319,7 +319,7 @@ function weekTotals(list: Objective[], monday: string, timerDays: Record<string,
   const studyByDay = Array.from({ length: 7 }, (_, i) => {
     const day = addDaysISO(monday, i);
     const logged = list
-      .filter((o) => o.area === "learning")
+      .filter((o) => o.area === "learning" || o.area === "reading")
       .reduce((s, o) => s + o.entries.reduce((t, e) => t + (e.day === day ? studyOf(o, e) : 0), 0), 0);
     return { day, minutes: Math.round(Math.max(logged, (timerDays[day] ?? 0) / 60_000)) };
   });

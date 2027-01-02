@@ -9,7 +9,7 @@ import type { Objective } from "@/lib/api/schemas";
 import { diffDays } from "@/lib/dates";
 import { formatBRL } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { areaOf, formatAmount, formatMinutes, objectiveProgress, plural, shortDay } from "../catalog";
+import { areaOf, formatAmount, formatMinutes, isReading, objectiveProgress, plural, shortDay } from "../catalog";
 import { planOf } from "../entries";
 import { objectiveAnchor, objectiveHref } from "../list-view";
 import { ObjectiveMenu } from "../objective-menu";
@@ -113,6 +113,8 @@ export function ObjectiveCard({
   const nextMark = o.marks.find((m) => m > peak);
   const reached = o.marks.filter((m) => m <= peak).length;
   const plan = planOf(o, today);
+  /** Livro em andamento, para lembrar onde parou. */
+  const reading = isReading(o) ? o.milestones.find((m) => m.page && !m.done) : undefined;
   const numeric = o.metric !== "checklist";
 
   return (
@@ -209,6 +211,14 @@ export function ObjectiveCard({
         <Link href={objectiveHref(o.id)} className="mt-3 w-fit py-1 text-[13px] leading-none text-mut underline underline-offset-2 hover:text-ink">
           {o.milestones.length ? `Lista: ${o.milestones.filter((m) => m.done).length} de ${o.milestones.length} feitos` : "+ Criar lista"}
         </Link>
+
+        {reading ? (
+          <div className="mt-2 flex items-center gap-1.5 text-[13px] leading-[1.35] text-mut">
+            <Icon name="menu_book" size={16} />
+            <span className="min-w-0 truncate">{reading.title}</span>
+            <b className="shrink-0 text-ink">pág. {reading.page}</b>
+          </div>
+        ) : null}
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
           <span className="min-w-[110px] flex-1 text-[13px] leading-[1.35] text-mut">

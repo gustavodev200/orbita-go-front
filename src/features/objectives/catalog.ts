@@ -29,12 +29,15 @@ export const AREAS: { value: ObjectiveArea; label: string; color: string; icon: 
   { value: "finance", label: "Finanças", color: "var(--area-finance)", icon: "savings" },
   { value: "health", label: "Saúde", color: "var(--area-health)", icon: "health_and_safety" },
   { value: "learning", label: "Aprendizado", color: "var(--area-learning)", icon: "school" },
+  { value: "reading", label: "Livros", color: "var(--area-reading)", icon: "menu_book" },
   { value: "career", label: "Carreira", color: "var(--area-career)", icon: "work" },
   { value: "relationships", label: "Relacionamentos", color: "var(--area-relationships)", icon: "groups" },
   { value: "personal", label: "Pessoal", color: "var(--area-personal)", icon: "flag" },
   { value: "home", label: "Casa e família", color: "var(--area-home)", icon: "home" },
 ];
 export const areaOf = (a: ObjectiveArea) => AREAS.find((x) => x.value === a) ?? AREAS[AREAS.length - 1];
+/** Nas metas de livros, cada item da lista guarda a página em que a pessoa parou. */
+export const isReading = (o: Pick<Objective, "area">) => o.area === "reading";
 
 export const METRICS: { value: ObjectiveMetric; label: string; icon: string; hint: string }[] = [
   { value: "checklist", label: "Checklist", icon: "checklist", hint: "O progresso é a parte da lista que você já marcou." },

@@ -24,7 +24,7 @@ import { habitRate } from "@/features/habits/consistency";
 import { useApiMutation } from "@/features/rewards/use-api-mutation";
 import { taskKeys } from "@/features/tasks/api";
 import { linkTask, objectiveKeys } from "./api";
-import { areaOf, deadlineLabel, formatAmount, horizonLabel, objectiveProgress } from "./catalog";
+import { areaOf, deadlineLabel, formatAmount, horizonLabel, isReading, objectiveProgress } from "./catalog";
 import { StatusPill } from "./dashboard/objective-card";
 import { DeleteObjectiveDialog } from "./delete-objective-dialog";
 import { EntryDialog, EntryList, HistoryDialog, SavingsPlanBox, planOf, savedAverage } from "./entries";
@@ -247,7 +247,7 @@ function ObjectiveSections({
 
         <Card className="flex flex-col gap-4">
           <SectionTitle icon="checklist" count={o.milestones.length ? `${doneSteps}/${o.milestones.length}` : undefined}>
-            Lista
+            {isReading(o) ? "Livros" : "Lista"}
           </SectionTitle>
           <ObjectiveChecklist objective={o} />
         </Card>

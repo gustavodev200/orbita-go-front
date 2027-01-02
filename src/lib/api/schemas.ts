@@ -314,7 +314,7 @@ export const objectiveHorizonSchema = z.enum(["short", "medium", "long"]);
 export type ObjectiveHorizon = z.infer<typeof objectiveHorizonSchema>;
 
 /** Tipo da meta (área da vida). */
-export const objectiveAreaSchema = z.enum(["finance", "health", "learning", "career", "relationships", "personal", "home"]);
+export const objectiveAreaSchema = z.enum(["finance", "health", "learning", "career", "relationships", "personal", "home", "reading"]);
 export type ObjectiveArea = z.infer<typeof objectiveAreaSchema>;
 
 /** Como a meta é medida: checklist ou alvo numérico com registros. */
@@ -375,6 +375,9 @@ export const objectiveSchema = z.object({
         doneAt: z.string().nullable().default(null),
         /** Registro (+1) criado ao marcar o item. */
         entryId: z.string().nullable().default(null),
+        /** Livro: página em que parou e total de páginas. */
+        page: z.number().nullable().default(null),
+        pages: z.number().nullable().default(null),
       }),
     )
     .default([]),

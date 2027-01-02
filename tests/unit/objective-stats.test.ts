@@ -47,8 +47,8 @@ describe("progresso e ritmo", () => {
   it("checklist usa a data em que o item foi marcado", () => {
     const o = goal({
       milestones: [
-        { id: "a", title: "a", url: null, done: true, doneAt: "2027-03-01", entryId: null },
-        { id: "b", title: "b", url: null, done: false, doneAt: null, entryId: null },
+        { id: "a", title: "a", url: null, done: true, doneAt: "2027-03-01", entryId: null, page: null, pages: null },
+        { id: "b", title: "b", url: null, done: false, doneAt: null, entryId: null, page: null, pages: null },
       ],
     });
     expect(progressAt(o, "2027-02-28")).toBe(0);

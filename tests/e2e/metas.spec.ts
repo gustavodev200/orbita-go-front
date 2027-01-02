@@ -43,7 +43,7 @@ test.describe("Metas", () => {
     await page.getByRole("checkbox", { name: "20 aulas de conversação" }).click();
     await expect.poll(() => apiCalls.some((c) => c.method === "PATCH" && c.pathname === "/objectives/obj-1/milestones/ms-2")).toBe(true);
     await expect(page.getByText("67%")).toBeVisible();
-    await page.getByLabel("Novo item").fill("Ver uma série sem legenda");
+    await page.getByLabel("Novo item", { exact: true }).fill("Ver uma série sem legenda");
     await page.getByRole("button", { name: "Adicionar item" }).click();
     await expect(page.getByText("Ver uma série sem legenda")).toBeVisible();
 
@@ -54,6 +54,60 @@ test.describe("Metas", () => {
     await card.getByRole("link", { name: "Alcançar inglês B1", exact: true }).click();
     await path.getByRole("link", { name: "Metas" }).click();
     await expect(card).toBeInViewport();
+  });
+
+  test("livros: salva a página em que parou e mostra no card", async ({ authedPage: page, apiCalls }, info) => {
+    await page.goto("/metas");
+    await page.getByRole("button", { name: "Nova meta" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Nome da meta").fill("Ler 2 livros");
+    await dialog.getByRole("button", { name: "Livros", exact: true }).click();
+    await dialog.getByLabel("Checklist inicial").fill("Nada Pode Me Ferir\nArrume a Sua Cama");
+    await dialog.getByRole("button", { name: "Criar meta" }).click();
+    await expect(dialog).toBeHidden();
+    expect(apiCalls.find((c) => c.method === "POST" && c.pathname === "/objectives")?.body).toMatchObject({ area: "reading", icon: "menu_book" });
+
+    const card = page.getByRole("article", { name: "Ler 2 livros" });
+    await card.getByRole("link", { name: /^Lista:/ }).click();
+    const field = page.getByLabel("Página em que parei: Nada Pode Me Ferir");
+    await field.fill("45");
+    await field.press("Enter");
+    await expect(page.getByText("Página salva")).toBeVisible();
+    expect(apiCalls.findLast((c) => c.method === "PATCH")?.body).toEqual({ page: 45 });
+
+    await page.getByRole("button", { name: "Editar item Nada Pode Me Ferir" }).click();
+    await dialog.getByLabel("Total de páginas").fill("40");
+    await expect(dialog.getByText("Esse livro tem 40 páginas.")).toBeVisible();
+    await dialog.getByLabel("Total de páginas").fill("320");
+    await dialog.getByRole("button", { name: "Salvar" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("de 320")).toBeVisible();
+    await expect(field).toHaveValue("45");
+    await page.screenshot({ path: `test-results/livros-${info.project.name}.png`, fullPage: true });
+
+    await page.getByRole("link", { name: "Voltar para metas" }).click();
+    await expect(card.getByText("pág. 45")).toBeVisible();
+    await card.screenshot({ path: `test-results/livros-card-${info.project.name}.png` });
+  });
+
+  test("lista: nome próprio que abre o link", async ({ authedPage: page }) => {
+    await page.goto("/metas/obj-1");
+    await page.getByLabel("Novo item", { exact: true }).fill("teste");
+    await page.getByLabel("Link do novo item").fill("isso não é link");
+    await page.getByRole("button", { name: "Adicionar item" }).click();
+    await expect(page.getByText("Esse link não parece válido. Ex.: teste.com")).toBeVisible();
+    await page.getByLabel("Link do novo item").fill("test.com");
+    await page.getByRole("button", { name: "Adicionar item" }).click();
+    const link = page.getByRole("link", { name: "teste", exact: true });
+    await expect(link).toHaveAttribute("href", "https://test.com/");
+    await expect(link).toHaveAttribute("target", "_blank");
+
+    await page.getByRole("button", { name: "Editar item Simulado B1" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Página em que parei")).toHaveCount(0);
+    await dialog.getByLabel("Link do item").fill("www.exemplo.com/simulado");
+    await dialog.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByRole("link", { name: "Simulado B1", exact: true })).toHaveAttribute("href", "https://www.exemplo.com/simulado");
   });
 
   test("página da meta: recarrega, registra, edita, exclui e avisa quando não existe", async ({ authedPage: page }) => {
@@ -157,7 +211,7 @@ test.describe("Metas", () => {
 
     const card = page.getByRole("article", { name: "Juntar 50k" });
     await card.getByRole("link", { name: "+ Criar lista" }).click();
-    await page.getByLabel("Novo item").fill("Planilha: https://exemplo.com/planilha\nAbrir conta");
+    await page.getByLabel("Novo item", { exact: true }).fill("Planilha: https://exemplo.com/planilha\nAbrir conta");
     await page.getByRole("button", { name: "Adicionar item" }).click();
     await expect(page.getByRole("link", { name: "Planilha" })).toHaveAttribute("href", "https://exemplo.com/planilha");
     await expect(page.getByText("2 itens guardados")).toBeVisible();

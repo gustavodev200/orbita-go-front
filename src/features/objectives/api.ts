@@ -30,9 +30,10 @@ export const updateObjective = (id: string, input: Partial<ObjectiveInput> & { c
 export const deleteObjective = (id: string) => send("delete", `/objectives/${id}`, objectiveSchema);
 
 export type ListItem = { title: string; url: string | null };
+export type ListItemEdit = Partial<ListItem> & { done?: boolean; page?: number | null; pages?: number | null };
 export const addMilestones = (id: string, items: ListItem[]) =>
   send("post", `/objectives/${id}/milestones/batch`, objectiveSchema, { items });
-export const updateMilestone = (id: string, milestoneId: string, input: { title?: string; done?: boolean }) =>
+export const updateMilestone = (id: string, milestoneId: string, input: ListItemEdit) =>
   send("patch", `/objectives/${id}/milestones/${milestoneId}`, objectiveSchema, input);
 export const deleteMilestone = (id: string, milestoneId: string) =>
   send("delete", `/objectives/${id}/milestones/${milestoneId}`, objectiveSchema);

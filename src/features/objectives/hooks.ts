@@ -24,6 +24,7 @@ import {
   type EntryEdit,
   type EntryInput,
   type ListItem,
+  type ListItemEdit,
   type ObjectiveInput,
 } from "./api";
 import { celebrate } from "./celebrate";
@@ -84,6 +85,11 @@ export function useMilestoneActions() {
       updateMilestone(id, milestoneId, { done }),
     onSuccess: replace,
   });
+  const edit = useApiMutation({
+    mutationFn: ({ id, milestoneId, input }: { id: string; milestoneId: string; input: ListItemEdit }) => updateMilestone(id, milestoneId, input),
+    message: (_o, v) => (v.input.title ? "Item salvo" : "Página salva"),
+    onSuccess: replace,
+  });
   const remove = useApiMutation({
     mutationFn: ({ id, milestoneId }: { id: string; milestoneId: string; counted?: boolean }) => deleteMilestone(id, milestoneId),
     message: (_o, v) => (v.counted ? "Item apagado. O progresso que ele somou continua valendo." : undefined),
@@ -94,7 +100,7 @@ export function useMilestoneActions() {
     message: (o) => (o.countItems ? "Vale para os próximos que você marcar." : "Marcar como feito não mexe mais no progresso."),
     onSuccess: replace,
   });
-  return { add, toggle, remove, count };
+  return { add, toggle, edit, remove, count };
 }
 
 export function useAddEntry(onDone?: () => void) {

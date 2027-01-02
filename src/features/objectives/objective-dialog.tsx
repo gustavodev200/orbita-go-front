@@ -329,11 +329,11 @@ export function ObjectiveDialog({
         </div>
         {!objective ? (
           <div>
-            <FieldLabel>Lista (um item por linha, com link se quiser)</FieldLabel>
+            <FieldLabel>{area === "reading" ? "Livros (um por linha)" : "Lista (um item por linha, com link se quiser)"}</FieldLabel>
             <textarea
               value={steps}
               onChange={(e) => setSteps(e.target.value)}
-              placeholder={"Terminar o livro A2\nFazer 20 aulas de conversação\nPassar no simulado B1"}
+              placeholder={area === "reading" ? "Nada Pode Me Ferir\nArrume a Sua Cama" : "Terminar o livro A2\nFazer 20 aulas de conversação\nPassar no simulado B1"}
               aria-label="Checklist inicial"
               className={cn(textareaClass, "min-h-[96px]")}
             />
