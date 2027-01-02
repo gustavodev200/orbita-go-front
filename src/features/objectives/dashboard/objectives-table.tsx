@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
+
 import { Card } from "@/components/ui/card";
 import type { Objective } from "@/lib/api/schemas";
 import { areaOf, formatAmount, objectiveProgress } from "../catalog";
+import { objectiveAnchor, objectiveHref } from "../list-view";
 import { ObjectiveMenu } from "../objective-menu";
 import { expectedAt, statusOf, targetOf, valueAt } from "../stats";
 import { STATUS, periodLabel } from "./objective-card";
@@ -11,13 +14,11 @@ import { STATUS, periodLabel } from "./objective-card";
 export function ObjectivesTable({
   objectives,
   today,
-  onOpen,
   onEdit,
   onDelete,
 }: {
   objectives: Objective[];
   today: string;
-  onOpen: (o: Objective) => void;
   onEdit: (o: Objective) => void;
   onDelete: (o: Objective) => void;
 }) {
@@ -43,11 +44,11 @@ export function ObjectivesTable({
           {objectives.map((o) => {
             const ideal = expectedAt(o, today);
             return (
-              <tr key={o.id} className="border-t">
+              <tr key={o.id} id={objectiveAnchor(o.id)} className="scroll-mt-24 border-t">
                 <td className="min-w-[180px] px-3 py-3">
-                  <button type="button" onClick={() => onOpen(o)} className="text-left font-semibold hover:underline">
+                  <Link href={objectiveHref(o.id)} className="font-semibold text-ink no-underline hover:text-ink hover:underline">
                     {o.title}
-                  </button>
+                  </Link>
                 </td>
                 <td className={td}>
                   <span aria-hidden className="mr-1.5 inline-block size-2 rounded-full" style={{ background: areaOf(o.area).color }} />

@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { CheckCircle } from "@/components/orbita/check-circle";
-import { ConfirmDialog } from "@/components/orbita/confirm-dialog";
 import { Icon } from "@/components/orbita/icon";
-import { FieldLabel, PanelBody, PanelFooter, PanelHeader } from "@/components/orbita/panel";
+import { FieldLabel } from "@/components/orbita/panel";
+import { EmptyState, QueryState } from "@/components/orbita/states";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -23,9 +25,14 @@ import { useApiMutation } from "@/features/rewards/use-api-mutation";
 import { taskKeys } from "@/features/tasks/api";
 import { linkTask, objectiveKeys } from "./api";
 import { areaOf, deadlineLabel, formatAmount, horizonLabel, objectiveProgress } from "./catalog";
-import { EntryList, SavingsPlanBox, planOf, savedAverage } from "./entries";
-import { useCompleteObjective, useDeleteObjective, useLinkActions } from "./hooks";
+import { StatusPill } from "./dashboard/objective-card";
+import { DeleteObjectiveDialog } from "./delete-objective-dialog";
+import { EntryDialog, EntryList, HistoryDialog, SavingsPlanBox, planOf, savedAverage } from "./entries";
+import { useCompleteObjective, useDeleteObjective, useLinkActions, useObjectives } from "./hooks";
+import { objectiveAnchor } from "./list-view";
 import { ObjectiveChecklist } from "./objective-checklist";
+import { ObjectiveDialog } from "./objective-dialog";
+import { statusOf } from "./stats";
 
 const PICK = "__pick";
 
@@ -52,19 +59,89 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
   );
 }
 
-/** Detalhe da meta: progresso, registros, checklist, tarefas e hábitos vinculados; concluir/editar/excluir. */
-export function ObjectiveDetail({
+/** Página da meta: caminho de volta, resumo, lista, registros, tarefas e hábitos vinculados. */
+export function ObjectivePage({ id }: { id: string }) {
+  const objectives = useObjectives();
+  const router = useRouter();
+  const del = useDeleteObjective();
+  const [panel, setPanel] = useState<"entry" | "history" | "edit" | "delete" | null>(null);
+  const close = () => setPanel(null);
+  const o = objectives.data?.find((x) => x.id === id);
+  const back = o ? `/metas#${objectiveAnchor(id)}` : "/metas";
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center gap-3">
+        <Button asChild size="sm" variant="secondary" className="no-underline">
+          <Link href={back} aria-label="Voltar para metas">
+            <Icon name="arrow_back" size={18} />
+            Voltar
+          </Link>
+        </Button>
+        <nav aria-label="Caminho" className="min-w-0 flex-1">
+          <ol className="m-0 flex list-none items-center gap-1 p-0 text-sm leading-[1.3]">
+            <li>
+              <Link href={back} className="text-mut no-underline hover:text-ink hover:underline">
+                Metas
+              </Link>
+            </li>
+            <li aria-hidden className="flex text-mut">
+              <Icon name="chevron_right" size={18} />
+            </li>
+            <li aria-current="page" className="min-w-0 truncate font-medium text-ink">
+              {o?.title ?? "Meta"}
+            </li>
+          </ol>
+        </nav>
+      </div>
+      <QueryState
+        query={objectives}
+        rows={4}
+        // Ao excluir, a meta some da lista um instante antes de a página trocar.
+        isEmpty={!o && !del.isSuccess}
+        frame={(node) => <Card>{node}</Card>}
+        empty={
+          <EmptyState icon="flag" title="Meta não encontrada" text="Ela pode ter sido excluída." ctaLabel="Ver metas" onCta={() => router.push("/metas")} />
+        }
+      >
+        {o ? (
+          <ObjectiveSections
+            objective={o}
+            onRegister={() => setPanel("entry")}
+            onHistory={() => setPanel("history")}
+            onEdit={() => setPanel("edit")}
+            onDelete={() => setPanel("delete")}
+          />
+        ) : null}
+      </QueryState>
+
+      {o && panel === "entry" ? <EntryDialog objective={o} onClose={close} onEdit={() => setPanel("edit")} /> : null}
+      {o && panel === "history" ? <HistoryDialog objective={o} onClose={close} /> : null}
+      {o && panel === "edit" ? <ObjectiveDialog open onOpenChange={(open) => !open && close()} objective={o} /> : null}
+      {o ? (
+        <DeleteObjectiveDialog
+          objective={panel === "delete" ? o : null}
+          busy={del.isPending}
+          onClose={close}
+          onConfirm={() => del.mutate(o.id, { onSuccess: () => router.replace("/metas") })}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function ObjectiveSections({
   objective: o,
-  onOpenChange,
-  onEdit,
   onRegister,
   onHistory,
+  onEdit,
+  onDelete,
 }: {
   objective: Objective;
-  onOpenChange: (open: boolean) => void;
-  onEdit: () => void;
   onRegister: () => void;
   onHistory: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
   const qc = useQueryClient();
   const tasks = useTasks();
@@ -72,9 +149,7 @@ export function ObjectiveDetail({
   const toggleTask = useToggleTask();
   const links = useLinkActions();
   const complete = useCompleteObjective();
-  const del = useDeleteObjective();
   const [newTask, setNewTask] = useState("");
-  const [confirming, setConfirming] = useState(false);
 
   const createLinkedTask = useApiMutation({
     mutationFn: async (title: string) => {
@@ -102,19 +177,21 @@ export function ObjectiveDetail({
   const average = savedAverage(o, today);
 
   return (
-    <>
-      <Dialog open onOpenChange={onOpenChange} title={o.title}>
-        <PanelHeader title="Meta" onClose={() => onOpenChange(false)} />
-        <PanelBody className="gap-4">
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-5">
+        <Card className="flex flex-col gap-4">
           <div className="flex items-start gap-3">
             <div className="flex size-12 shrink-0 items-center justify-center rounded-full text-white" style={{ background: o.color }}>
               <Icon name={o.icon} size={24} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-lg leading-[1.25] font-semibold">{o.title}</div>
+              <h2 className="m-0 text-xl leading-[1.25] font-semibold break-words">{o.title}</h2>
               <div className="mt-1.5 text-[13px] leading-[1.4] text-mut">
                 {areaOf(o.area).label} · {horizonLabel(o.horizon)}
                 {o.deadline ? ` · ${deadlineLabel(o.deadline)}` : ""}
+              </div>
+              <div className="mt-2.5 flex">
+                <StatusPill status={statusOf(o, today)} />
               </div>
             </div>
           </div>
@@ -146,37 +223,61 @@ export function ObjectiveDetail({
               <div className="text-[13px] leading-[1.4] text-mut">Tudo feito por aqui. Marque a meta como alcançada para ela entrar na sua linha do tempo.</div>
             ) : null}
           </div>
+          {plan ? <SavingsPlanBox plan={plan} /> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="flex-1"
+              variant={o.completed ? "secondary" : "primary"}
+              disabled={complete.isPending}
+              onClick={() => complete.mutate({ id: o.id, completed: !o.completed })}
+            >
+              <Icon name={o.completed ? "undo" : "flag"} size={20} />
+              {o.completed ? "Reabrir meta" : "Marcar como alcançada"}
+            </Button>
+            <Button variant="secondary" className="flex-1" onClick={onEdit}>
+              <Icon name="edit" size={20} />
+              Editar
+            </Button>
+            <Button variant="secondary" className="flex-1" onClick={onDelete}>
+              <Icon name="delete" size={20} />
+              Excluir
+            </Button>
+          </div>
+        </Card>
 
-          {numeric ? (
-            <>
-              {plan ? <SavingsPlanBox plan={plan} /> : null}
-              <SectionTitle icon="history" count={o.entries.length ? String(o.entries.length) : undefined}>
-                Registros
-              </SectionTitle>
-              {average ? <div className="text-[13px] leading-[1.4] text-mut">{average}</div> : null}
-              <EntryList objective={o} />
-              <div className="flex gap-2">
-                {o.entries.length ? (
-                  <Button variant="secondary" className="flex-1" onClick={onHistory}>
-                    <Icon name="edit" size={20} />
-                    Editar histórico
-                  </Button>
-                ) : null}
-                {!o.completed ? (
-                  <Button variant="secondary" className="flex-1" onClick={onRegister}>
-                    <Icon name="add" size={20} />
-                    Registrar
-                  </Button>
-                ) : null}
-              </div>
-            </>
-          ) : null}
-
+        <Card className="flex flex-col gap-4">
           <SectionTitle icon="checklist" count={o.milestones.length ? `${doneSteps}/${o.milestones.length}` : undefined}>
             Lista
           </SectionTitle>
           <ObjectiveChecklist objective={o} />
+        </Card>
+      </div>
 
+      <div className="flex min-w-0 flex-col gap-5">
+        {numeric ? (
+          <Card className="flex flex-col gap-4">
+            <SectionTitle icon="history" count={o.entries.length ? String(o.entries.length) : undefined}>
+              Registros
+            </SectionTitle>
+            {average ? <div className="text-[13px] leading-[1.4] text-mut">{average}</div> : null}
+            <EntryList objective={o} />
+            <div className="flex flex-wrap gap-2">
+              {o.entries.length ? (
+                <Button variant="secondary" className="flex-1" onClick={onHistory}>
+                  <Icon name="edit" size={20} />
+                  Editar histórico
+                </Button>
+              ) : null}
+              {!o.completed ? (
+                <Button variant="secondary" className="flex-1" onClick={onRegister}>
+                  <Icon name="add" size={20} />
+                  Registrar
+                </Button>
+              ) : null}
+            </div>
+          </Card>
+        ) : null}
+        <Card className="flex flex-col gap-4">
           <SectionTitle icon="task_alt" count={o.tasks.length ? `${doneTasks}/${o.tasks.length}` : undefined}>
             Tarefas vinculadas
           </SectionTitle>
@@ -244,7 +345,8 @@ export function ObjectiveDetail({
               </Select>
             ) : null}
           </div>
-
+        </Card>
+        <Card className="flex flex-col gap-4">
           <SectionTitle icon="self_improvement">Hábitos que sustentam a meta</SectionTitle>
           <div className="flex flex-col gap-2">
             {o.habits.map((h) => {
@@ -286,42 +388,8 @@ export function ObjectiveDetail({
               <div className="text-[13px] leading-[1.4] text-mut">Crie hábitos em Hábitos e vincule aqui (ex.: estudar inglês 20 min por dia).</div>
             ) : null}
           </div>
-        </PanelBody>
-        <PanelFooter className="flex flex-wrap gap-2">
-          <Button
-            size="lg"
-            className="flex-1"
-            variant={o.completed ? "secondary" : "primary"}
-            disabled={complete.isPending}
-            onClick={() => complete.mutate({ id: o.id, completed: !o.completed })}
-          >
-            <Icon name={o.completed ? "undo" : "flag"} size={20} />
-            {o.completed ? "Reabrir meta" : "Marcar como alcançada"}
-          </Button>
-          <Button size="lg" variant="secondary" onClick={onEdit} aria-label="Editar meta">
-            <Icon name="edit" size={20} />
-          </Button>
-          <Button size="lg" variant="secondary" onClick={() => setConfirming(true)} aria-label="Excluir meta">
-            <Icon name="delete" size={20} />
-          </Button>
-        </PanelFooter>
-      </Dialog>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title="Excluir meta?"
-        text="A checklist e os registros somem junto. Tarefas e hábitos vinculados continuam existindo, só perdem o vínculo."
-        confirmLabel="Excluir"
-        busy={del.isPending}
-        onConfirm={() =>
-          del.mutate(o.id, {
-            onSuccess: () => {
-              setConfirming(false);
-              onOpenChange(false);
-            },
-          })
-        }
-      />
-    </>
+        </Card>
+      </div>
+    </div>
   );
 }

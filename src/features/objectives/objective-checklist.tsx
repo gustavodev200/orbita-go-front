@@ -12,7 +12,7 @@ import { canCountItems, plural, shortDay } from "./catalog";
 import { useMilestoneActions } from "./hooks";
 import { MAX_ITEMS, freshItems, hostOf } from "./list-items";
 
-/** Lista da meta (livros, artigos, etapas): nome e, se quiser, link. Usada no card e no detalhe. */
+/** Lista da meta (livros, artigos, etapas): nome e, se quiser, link. Usada na página da meta. */
 export function ObjectiveChecklist({ objective: o }: { objective: Objective }) {
   const items = useMilestoneActions();
   const [text, setText] = useState("");
@@ -46,7 +46,7 @@ export function ObjectiveChecklist({ objective: o }: { objective: Objective }) {
         </label>
       ) : null}
       {sorted.length ? (
-        <ul className="m-0 flex max-h-80 list-none flex-col gap-1 overflow-y-auto p-0">
+        <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {sorted.map((m) => {
             const sub = [m.url && hostOf(m.url), m.done && m.doneAt && `feito em ${shortDay(m.doneAt)}`].filter(Boolean).join(" · ");
             return (

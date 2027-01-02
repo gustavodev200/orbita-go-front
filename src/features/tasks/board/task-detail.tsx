@@ -177,7 +177,7 @@ function DetailBody({
           </InfoRow>
           <InfoRow icon="track_changes" label="Meta">
             {objective ? (
-              <Link href="/metas" className="inline-flex max-w-[200px] items-center gap-1.5 text-ink no-underline hover:underline">
+              <Link href={`/metas/${objective.id}`} className="inline-flex max-w-[200px] items-center gap-1.5 text-ink no-underline hover:underline">
                 <Icon name={objective.icon} size={16} style={{ color: objective.color }} />
                 <span className="truncate">{objective.title}</span>
               </Link>

@@ -5,9 +5,9 @@ import { expect, test } from "./fixtures/test";
 test.describe("Metas", () => {
   test("lista mostra tipo, resultado esperado e progresso", async ({ authedPage: page }) => {
     await page.goto("/metas");
-    await expect(page.getByRole("button", { name: "Alcançar inglês B1", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Alcançar inglês B1", exact: true })).toBeVisible();
     await expect(page.getByText("Conversar 30 min sem travar")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Lista: 1 de 3 feitos" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Lista: 1 de 3 feitos" })).toBeVisible();
     await expect(page.getByRole("article", { name: "Alcançar inglês B1" }).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "33");
   });
 
@@ -27,29 +27,59 @@ test.describe("Metas", () => {
     expect(post?.body).toMatchObject({ title: "Correr 10 km", horizon: "short", area: "health", metric: "checklist", target: null, icon: "health_and_safety", expectedResult: "10 km abaixo de 60 min", kind: "sum", marks: [] });
     const items = apiCalls.find((c) => c.method === "POST" && c.pathname.endsWith("/milestones/batch"));
     expect(items?.body).toEqual({ items: [{ title: "Correr 3 km", url: null }, { title: "Correr 5 km", url: null }] });
-    await expect(page.getByRole("button", { name: "Correr 10 km", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Correr 10 km", exact: true })).toBeVisible();
   });
 
-  test("marcar item no detalhe atualiza o progresso", async ({ authedPage: page, apiCalls }) => {
+  test("lista abre a página da meta; voltar mantém a lista como estava", async ({ authedPage: page, apiCalls }) => {
     await page.goto("/metas");
-    await page.getByRole("button", { name: "Alcançar inglês B1", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("checkbox", { name: "20 aulas de conversação" }).click();
-    await expect
-      .poll(() => apiCalls.some((c) => c.method === "PATCH" && c.pathname === "/objectives/obj-1/milestones/ms-2"))
-      .toBe(true);
-    await expect(dialog.getByText("67%")).toBeVisible();
-  });
-
-  test("checklist abre no próprio card", async ({ authedPage: page }) => {
-    await page.goto("/metas");
+    await page.getByRole("button", { name: "Pessoal", exact: true }).click();
     const card = page.getByRole("article", { name: "Alcançar inglês B1" });
-    await card.getByRole("button", { name: "Lista: 1 de 3 feitos" }).click();
-    await card.getByRole("checkbox", { name: "Simulado B1" }).click();
-    await expect(card.getByRole("button", { name: "Lista: 2 de 3 feitos" })).toBeVisible();
-    await card.getByLabel("Novo item").fill("Ver uma série sem legenda");
-    await card.getByRole("button", { name: "Adicionar item" }).click();
-    await expect(card.getByRole("button", { name: "Lista: 2 de 4 feitos" })).toBeVisible();
+    await card.getByRole("link", { name: "Lista: 1 de 3 feitos" }).click();
+    await expect(page).toHaveURL(/\/metas\/obj-1$/);
+    await expect(page.getByRole("heading", { name: "Alcançar inglês B1" })).toBeVisible();
+    const path = page.getByRole("navigation", { name: "Caminho" });
+    await expect(path.locator("[aria-current=page]")).toHaveText("Alcançar inglês B1");
+
+    await page.getByRole("checkbox", { name: "20 aulas de conversação" }).click();
+    await expect.poll(() => apiCalls.some((c) => c.method === "PATCH" && c.pathname === "/objectives/obj-1/milestones/ms-2")).toBe(true);
+    await expect(page.getByText("67%")).toBeVisible();
+    await page.getByLabel("Novo item").fill("Ver uma série sem legenda");
+    await page.getByRole("button", { name: "Adicionar item" }).click();
+    await expect(page.getByText("Ver uma série sem legenda")).toBeVisible();
+
+    await page.getByRole("link", { name: "Voltar para metas" }).click();
+    await expect(card.getByRole("link", { name: "Lista: 2 de 4 feitos" })).toBeInViewport();
+    await expect(page.getByRole("article")).toHaveCount(1); // filtro "Pessoal" continua
+
+    await card.getByRole("link", { name: "Alcançar inglês B1", exact: true }).click();
+    await path.getByRole("link", { name: "Metas" }).click();
+    await expect(card).toBeInViewport();
+  });
+
+  test("página da meta: recarrega, registra, edita, exclui e avisa quando não existe", async ({ authedPage: page }) => {
+    await page.goto("/metas/obj-2");
+    await expect(page.getByRole("heading", { name: "Juntar 50k" })).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await page.getByRole("button", { name: "Registrar", exact: true }).click();
+    await dialog.getByLabel("Quantidade").fill("125000");
+    await dialog.getByRole("button", { name: "Registrar", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("R$ 1.250 de R$ 50.000")).toBeVisible();
+
+    await page.getByRole("button", { name: "Editar", exact: true }).click();
+    await dialog.getByLabel("Nome da meta").fill("Juntar 60k");
+    await dialog.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByRole("heading", { name: "Juntar 60k" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Excluir", exact: true }).click();
+    await dialog.getByRole("button", { name: "Excluir" }).click();
+    await expect(page).toHaveURL(/\/metas$/);
+    await expect(page.getByRole("article")).toHaveCount(2);
+
+    await page.goto("/metas/nao-existe");
+    await expect(page.getByText("Meta não encontrada")).toBeVisible();
+    await page.getByRole("button", { name: "Ver metas" }).click();
+    await expect(page).toHaveURL(/\/metas$/);
   });
 
   test("meta de dinheiro mostra quanto guardar e registra valor com data", async ({ authedPage: page, apiCalls }) => {
@@ -126,11 +156,12 @@ test.describe("Metas", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Fechar" }).click();
 
     const card = page.getByRole("article", { name: "Juntar 50k" });
-    await card.getByRole("button", { name: "+ Criar lista" }).click();
-    await card.getByLabel("Novo item").fill("Planilha: https://exemplo.com/planilha\nAbrir conta");
-    await card.getByRole("button", { name: "Adicionar item" }).click();
-    await expect(card.getByRole("link", { name: "Planilha" })).toHaveAttribute("href", "https://exemplo.com/planilha");
-    await expect(card.getByText("2 itens guardados")).toBeVisible();
+    await card.getByRole("link", { name: "+ Criar lista" }).click();
+    await page.getByLabel("Novo item").fill("Planilha: https://exemplo.com/planilha\nAbrir conta");
+    await page.getByRole("button", { name: "Adicionar item" }).click();
+    await expect(page.getByRole("link", { name: "Planilha" })).toHaveAttribute("href", "https://exemplo.com/planilha");
+    await expect(page.getByText("2 itens guardados")).toBeVisible();
+    await page.getByRole("link", { name: "Voltar para metas" }).click();
 
     await page.getByRole("button", { name: "Ver como tabela" }).click();
     await expect(page.getByRole("row", { name: /Juntar 50k/ })).toContainText("R$ 50.000");
@@ -179,14 +210,7 @@ test.describe("Metas", () => {
     const cards = page.getByRole("article");
     await expect(cards).toHaveCount(3);
     const heights = async () => new Set(await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height))));
-    if (!mobile) {
-      await expect.poll(async () => (await heights()).size).toBe(1);
-      const before = [...(await heights())][0];
-      await page.getByRole("article", { name: "Alcançar inglês B1" }).getByRole("button", { name: /^Lista:/ }).click();
-      await expect.poll(async () => [...(await heights())][0]).toBeGreaterThan(before);
-      expect((await heights()).size).toBe(1); // mesma linha: crescem juntos
-      await page.screenshot({ path: "test-results/cards-open.png", fullPage: true });
-    }
+    if (!mobile) await expect.poll(async () => (await heights()).size).toBe(1);
 
     await page.getByRole("button", { name: "Opções de Juntar 50k" }).click();
     await page.getByRole("menuitem", { name: "Editar" }).click();
@@ -226,6 +250,11 @@ test.describe("Metas", () => {
       expect(await page.evaluate(() => [window.innerWidth, document.documentElement.scrollWidth])).toEqual([width, width]);
       expect(overflow, `largura ${width}`).toEqual([]);
       await page.screenshot({ path: `test-results/metas-${width}.png`, fullPage: true });
+
+      await page.goto("/metas/obj-3");
+      await expect(page.getByRole("heading", { name: "Estudar inglês 80 dias" })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await page.screenshot({ path: `test-results/meta-${width}.png`, fullPage: true });
     }
   });
 });

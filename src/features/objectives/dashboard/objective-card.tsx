@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import Link from "next/link";
 
 import { Icon } from "@/components/orbita/icon";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { formatBRL } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { areaOf, formatAmount, formatMinutes, objectiveProgress, plural, shortDay } from "../catalog";
 import { planOf } from "../entries";
-import { ObjectiveChecklist } from "../objective-checklist";
+import { objectiveAnchor, objectiveHref } from "../list-view";
 import { ObjectiveMenu } from "../objective-menu";
 import { expectedAt, minutesOf, peakOf, projectionOf, sparkPoints, startOf, statusOf, targetOf, type PaceStatus } from "../stats";
 
@@ -73,11 +73,23 @@ function Sparkline({ objective: o, today, color }: { objective: Objective; today
   );
 }
 
-/** Card da meta: tipo, situação, valor, ritmo, checklist e registro rápido. */
+/** Situação da meta: ícone com a cor e o nome. */
+export function StatusPill({ status }: { status: PaceStatus }) {
+  const s = STATUS[status];
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-sf2 py-1 pr-2.5 pl-1 text-xs leading-none font-semibold">
+      <span className="flex size-[18px] items-center justify-center rounded-full text-[#0b0b0b]" style={{ background: s.color }}>
+        <Icon name={s.icon} size={13} />
+      </span>
+      {s.label}
+    </span>
+  );
+}
+
+/** Card da meta: tipo, situação, valor, ritmo e registro rápido. Título e lista abrem a página dela. */
 export function ObjectiveCard({
   objective: o,
   today,
-  onOpen,
   onRegister,
   onHistory,
   onEdit,
@@ -85,16 +97,12 @@ export function ObjectiveCard({
 }: {
   objective: Objective;
   today: string;
-  onOpen: () => void;
   onRegister: () => void;
   onHistory: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const [listOpen, setListOpen] = useState(false);
-  const listId = useId();
   const area = areaOf(o.area);
-  const s = STATUS[statusOf(o, today)];
   const projection = projectionOf(o, today);
   const progress = objectiveProgress(o);
   const expected = o.completed || progress >= 100 || (o.deadline && today > o.deadline) ? null : expectedAt(o, today);
@@ -108,28 +116,23 @@ export function ObjectiveCard({
   const numeric = o.metric !== "checklist";
 
   return (
-    <Card padding="none" className="flex flex-col overflow-hidden border-t-[3px]" style={{ borderTopColor: area.color }} role="article" aria-label={o.title} data-list-open={listOpen || undefined}>
+    <Card id={objectiveAnchor(o.id)} padding="none" className="flex scroll-mt-24 flex-col overflow-hidden border-t-[3px]" style={{ borderTopColor: area.color }} role="article" aria-label={o.title}>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] leading-none tracking-[.1em] text-mut uppercase">
             <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: area.color }} />
             <span className="truncate">{area.label}</span>
           </span>
-          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-sf2 py-1 pr-2.5 pl-1 text-xs leading-none font-semibold">
-            <span className="flex size-[18px] items-center justify-center rounded-full text-[#0b0b0b]" style={{ background: s.color }}>
-              <Icon name={s.icon} size={13} />
-            </span>
-            {s.label}
-          </span>
+          <StatusPill status={statusOf(o, today)} />
           <span className="-my-1.5 -mr-1.5 flex">
             <ObjectiveMenu objective={o} onEdit={onEdit} onDelete={onDelete} />
           </span>
         </div>
 
-        <button type="button" onClick={onOpen} className="mt-3 flex w-full items-center gap-2 text-left text-base leading-[1.3] font-semibold hover:underline">
+        <Link href={objectiveHref(o.id)} className="mt-3 flex w-full items-center gap-2 text-left text-base leading-[1.3] font-semibold text-ink no-underline hover:text-ink hover:underline">
           <Icon name={o.icon} size={20} className="text-mut" />
           <span className="min-w-0 break-words">{o.title}</span>
-        </button>
+        </Link>
         <div className="mt-2 text-[13px] leading-[1.35] text-mut">{datesLabel(o, today)}</div>
         {o.expectedResult ? <div className="mt-1 truncate text-[13px] leading-[1.35] text-mut">{o.expectedResult}</div> : null}
 
@@ -203,20 +206,9 @@ export function ObjectiveCard({
           </div>
         ) : null}
 
-        <button
-          type="button"
-          aria-expanded={listOpen}
-          aria-controls={listId}
-          onClick={() => setListOpen((v) => !v)}
-          className="mt-3 w-fit py-1 text-[13px] leading-none text-mut underline underline-offset-2 hover:text-ink"
-        >
+        <Link href={objectiveHref(o.id)} className="mt-3 w-fit py-1 text-[13px] leading-none text-mut underline underline-offset-2 hover:text-ink">
           {o.milestones.length ? `Lista: ${o.milestones.filter((m) => m.done).length} de ${o.milestones.length} feitos` : "+ Criar lista"}
-        </button>
-        {listOpen ? (
-          <div id={listId} className="mt-2">
-            <ObjectiveChecklist objective={o} />
-          </div>
-        ) : null}
+        </Link>
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
           <span className="min-w-[110px] flex-1 text-[13px] leading-[1.35] text-mut">
