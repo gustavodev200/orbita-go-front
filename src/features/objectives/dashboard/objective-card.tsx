@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { areaOf, formatAmount, formatMinutes, objectiveProgress, plural, shortDay } from "../catalog";
 import { planOf } from "../entries";
 import { ObjectiveChecklist } from "../objective-checklist";
+import { ObjectiveMenu } from "../objective-menu";
 import { expectedAt, minutesOf, peakOf, projectionOf, sparkPoints, startOf, statusOf, targetOf, type PaceStatus } from "../stats";
 
 export const STATUS: Record<PaceStatus, { label: string; icon: string; color: string }> = {
@@ -79,12 +80,16 @@ export function ObjectiveCard({
   onOpen,
   onRegister,
   onHistory,
+  onEdit,
+  onDelete,
 }: {
   objective: Objective;
   today: string;
   onOpen: () => void;
   onRegister: () => void;
   onHistory: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
   const [listOpen, setListOpen] = useState(false);
   const listId = useId();
@@ -103,10 +108,10 @@ export function ObjectiveCard({
   const numeric = o.metric !== "checklist";
 
   return (
-    <Card padding="none" className="flex flex-col overflow-hidden border-t-[3px]" style={{ borderTopColor: area.color }} role="article" aria-label={o.title}>
+    <Card padding="none" className="flex flex-col overflow-hidden border-t-[3px]" style={{ borderTopColor: area.color }} role="article" aria-label={o.title} data-list-open={listOpen || undefined}>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-none tracking-[.1em] text-mut uppercase">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] leading-none tracking-[.1em] text-mut uppercase">
             <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: area.color }} />
             <span className="truncate">{area.label}</span>
           </span>
@@ -115,6 +120,9 @@ export function ObjectiveCard({
               <Icon name={s.icon} size={13} />
             </span>
             {s.label}
+          </span>
+          <span className="-my-1.5 -mr-1.5 flex">
+            <ObjectiveMenu objective={o} onEdit={onEdit} onDelete={onDelete} />
           </span>
         </div>
 

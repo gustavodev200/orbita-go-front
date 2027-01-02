@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { ChoiceChip } from "@/components/orbita/choice-chip";
+import { ConfirmDialog } from "@/components/orbita/confirm-dialog";
 import { Icon } from "@/components/orbita/icon";
 import { SectionHeader } from "@/components/orbita/section-header";
 import { EmptyState, QueryState } from "@/components/orbita/states";
@@ -25,7 +26,7 @@ import { TodayPanel } from "./dashboard/today-panel";
 import { WeekReview } from "./dashboard/week-review";
 import { YearHero } from "./dashboard/year-hero";
 import { EntryDialog, HistoryDialog } from "./entries";
-import { useObjectives } from "./hooks";
+import { useDeleteObjective, useObjectives } from "./hooks";
 import { ObjectiveDetail } from "./objective-detail";
 import { ObjectiveDialog } from "./objective-dialog";
 import { defaultYear, inYear, startOf } from "./stats";
@@ -44,6 +45,8 @@ export function ObjectivesScreen() {
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [table, setTable] = useState(false);
+  const [deleting, setDeleting] = useState<Objective | null>(null);
+  const del = useDeleteObjective();
   const [form, setForm] = useState<{ open: boolean; editing?: Objective }>({ open: false });
 
   // "+ Meta" no menu rápido chega com ?nova=1 (abre o formulário; fechar limpa a URL).
@@ -142,9 +145,10 @@ export function ObjectivesScreen() {
             </ChoiceChip>
           </div>
           {shown.length && table ? (
-            <ObjectivesTable objectives={shown} today={today} onOpen={(o) => setPanel({ kind: "detail", id: o.id })} />
+            <ObjectivesTable objectives={shown} today={today} onOpen={(o) => setPanel({ kind: "detail", id: o.id })} onEdit={edit} onDelete={setDeleting} />
           ) : shown.length ? (
-            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+            // Cards do mesmo tamanho; com uma lista aberta, só a linha dela cresce.
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:not-has-[[data-list-open]]:auto-rows-fr xl:grid-cols-3">
               {shown.map((o) => (
                 <ObjectiveCard
                   key={o.id}
@@ -153,6 +157,8 @@ export function ObjectivesScreen() {
                   onOpen={() => setPanel({ kind: "detail", id: o.id })}
                   onRegister={() => setPanel({ kind: "entry", id: o.id })}
                   onHistory={() => setPanel({ kind: "history", id: o.id })}
+                  onEdit={() => edit(o)}
+                  onDelete={() => setDeleting(o)}
                 />
               ))}
             </div>
@@ -187,6 +193,15 @@ export function ObjectivesScreen() {
         />
       ) : null}
       {opened && panel?.kind === "history" ? <HistoryDialog objective={opened} onClose={() => setPanel(null)} /> : null}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && !del.isPending && setDeleting(null)}
+        title={`Excluir "${deleting?.title ?? ""}"?`}
+        text="A lista e os registros dela são apagados e não dá para desfazer. Tarefas e hábitos vinculados continuam existindo."
+        confirmLabel="Excluir"
+        busy={del.isPending}
+        onConfirm={() => deleting && del.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
+      />
       {formOpen ? (
         <ObjectiveDialog key={form.editing?.id ?? "new"} open onOpenChange={(o) => !o && closeForm()} objective={form.editing} />
       ) : null}

@@ -301,6 +301,13 @@ export async function mockApi(page: Page, apiUrl: string): Promise<RecordedCall[
       if (method === "DELETE") o.milestones = o.milestones.filter((m) => m.id !== objMilestone[2]);
       return json(route, o);
     }
+    if (pathname.match(/^\/objectives\/[^/]+$/) && method === "DELETE") {
+      const [removed] = objectives.splice(
+        objectives.findIndex((x) => x.id === pathname.split("/")[2]),
+        1,
+      );
+      return json(route, removed);
+    }
     if (pathname.match(/^\/objectives\/[^/]+$/) && method === "PATCH") {
       const o = objectives.find((x) => x.id === pathname.split("/")[2]) as Record<string, unknown>;
       const { completed, ...rest } = body as { completed?: boolean };

@@ -104,7 +104,7 @@ export function ObjectiveChecklist({ objective: o }: { objective: Objective }) {
             e.preventDefault();
             add();
           }}
-          placeholder="Nome ou link (cole vários, um por linha)"
+          placeholder="Nome ou link, um por linha"
           aria-label="Novo item"
           className="min-h-12 min-w-0 flex-1 resize-none rounded-3xl bg-sf2 px-4 py-3 text-[15px] leading-[1.45] text-ink outline-none placeholder:text-mut focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--g)_45%,transparent)]"
         />

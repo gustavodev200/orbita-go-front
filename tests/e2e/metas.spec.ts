@@ -173,6 +173,44 @@ test.describe("Metas", () => {
     expect(apiCalls.find((c) => c.pathname === "/objectives/restore")?.body).toMatchObject({ mode: "replace", objectives: [{ id: "obj-1" }, { id: "obj-2" }, { id: "obj-3" }] });
   });
 
+  test("cards do mesmo tamanho; menu edita e exclui", async ({ authedPage: page, apiCalls }) => {
+    const mobile = page.viewportSize()!.width < 768;
+    await page.goto("/metas");
+    const cards = page.getByRole("article");
+    await expect(cards).toHaveCount(3);
+    const heights = async () => new Set(await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height))));
+    if (!mobile) {
+      await expect.poll(async () => (await heights()).size).toBe(1);
+      const before = [...(await heights())][0];
+      await page.getByRole("article", { name: "Alcançar inglês B1" }).getByRole("button", { name: /^Lista:/ }).click();
+      await expect.poll(async () => [...(await heights())][0]).toBeGreaterThan(before);
+      expect((await heights()).size).toBe(1); // mesma linha: crescem juntos
+      await page.screenshot({ path: "test-results/cards-open.png", fullPage: true });
+    }
+
+    await page.getByRole("button", { name: "Opções de Juntar 50k" }).click();
+    await page.getByRole("menuitem", { name: "Editar" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Nome da meta").fill("Juntar 60k");
+    await dialog.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByRole("article", { name: "Juntar 60k" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Opções de Juntar 60k" }).click();
+    await page.getByRole("menuitem", { name: "Excluir" }).click();
+    expect(apiCalls.some((c) => c.method === "DELETE")).toBe(false);
+    await dialog.getByRole("button", { name: "Excluir" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("article", { name: "Juntar 60k" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Ver como tabela" }).click();
+    // A tabela rola por dentro; a página não pode alargar.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await page.getByRole("button", { name: "Opções de Estudar inglês 80 dias" }).click();
+    await page.screenshot({ path: `test-results/tabela-${mobile ? "mobile" : "desktop"}.png` });
+    await page.getByRole("menuitem", { name: "Editar" }).click();
+    await expect(dialog.getByLabel("Nome da meta")).toHaveValue("Estudar inglês 80 dias");
+  });
+
   test("painel completo sem rolagem horizontal em celular, tablet e desktop", async ({ authedPage: page }) => {
     for (const width of [360, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
